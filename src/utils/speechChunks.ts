@@ -13,6 +13,8 @@ export interface TextSpanChunk {
 export function cleanForSpeech(input: string): string {
   return input
     .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/^\s*[-–—•]\s+/gm, '')
+    .replace(/\s*\|\s*/g, '، ')
     .replace(/\n+/g, '. ')
     .replace(/[•·*_`#>~]+/g, ' ')
     .replace(/\.\s*\./g, '.')
@@ -25,7 +27,7 @@ export function cleanForSpeech(input: string): string {
  * 100% of the readable content. Keeps each chunk under `maxLen` so Chrome/Android
  * SpeechSynthesis never hits the ~15-second silent cutoff on long reports.
  */
-export function splitIntoSpans(fullText: string, maxLen = 190): TextSpanChunk[] {
+export function splitIntoSpans(fullText: string, maxLen = 155): TextSpanChunk[] {
   if (!fullText || !fullText.trim()) return [];
 
   // Break into natural line/sentence units while preserving exact character offsets

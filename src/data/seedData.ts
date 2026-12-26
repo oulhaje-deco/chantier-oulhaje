@@ -183,6 +183,22 @@ export const INITIAL_SEED_DATA: AppData = {
         rooms: ['الصالون', 'بيت النوم', 'الكولوار'],
       }).map((t, i) => (i < 13 ? { ...t, done: true, doneBy: 'محمد أمين', updatedAt: isoDay(-1) } : t)),
       assignedWorkerIds: ['wrk-1', 'wrk-2'],
+      dailyNotes: [
+        {
+          id: 'dn-1',
+          date: isoDay(0),
+          text: 'اليوم سالينا الصباغة ديال الصالون، غدا نبداو الجبس واللاندوي فالكولوار، والكليان قال بغا يبدل اللون ديال بيت النوم.',
+          createdAt: new Date(now.getTime() - 45 * 60 * 1000).toISOString(),
+          author: 'أولحاج عبد الله',
+        },
+        {
+          id: 'dn-2',
+          date: isoDay(-1),
+          text: 'حكينا الحيطان ودرنا الكوش الأول ديال البرايمر، باقين 3 سطولة ديال صباغة جوطون.',
+          createdAt: new Date(now.getTime() - 24 * 3600 * 1000).toISOString(),
+          author: 'محمد أمين',
+        },
+      ],
       createdAt: isoDay(-6),
       updatedAt: isoDay(0),
     },

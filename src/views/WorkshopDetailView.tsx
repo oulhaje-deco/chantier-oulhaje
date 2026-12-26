@@ -22,9 +22,10 @@ import {
   Pencil,
   Check,
   X,
+  MessageSquareText,
 } from 'lucide-react';
 import { useApp } from '../store/useAppStore';
-import { Partner, WorkshopStatus } from '../types';
+import { Partner, WorkshopDailyNote, WorkshopStatus } from '../types';
 import { tLabel } from '../i18n';
 import {
   formatDuration,
@@ -45,6 +46,7 @@ export const WorkshopDetailView: React.FC = () => {
     data,
     selectedWorkshopId,
     dir,
+    lang,
     t,
     currency,
     hideNumbers,
@@ -99,6 +101,11 @@ export const WorkshopDetailView: React.FC = () => {
   const [photoCat, setPhotoCat] = useState<'painting' | 'decor' | 'marble' | 'wood' | 'iron' | 'other'>('painting');
   const [photoCaption, setPhotoCaption] = useState('');
 
+  const [dailyNoteText, setDailyNoteText] = useState('');
+  const [dailyNoteDate, setDailyNoteDate] = useState(todayISO());
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [editingNoteText, setEditingNoteText] = useState('');
+
   if (!ws) {
     return (
       <div className="p-8 text-center">
@@ -121,6 +128,11 @@ export const WorkshopDetailView: React.FC = () => {
   const wsTimers = data.timeEntries.filter((te) => te.workshopId === ws.id);
   const wsMaterials = data.materialUsages.filter((m) => m.workshopId === ws.id);
   const wsPhotos = data.photos.filter((p) => p.workshopId === ws.id);
+  const wsDailyNotes: WorkshopDailyNote[] = [...(ws.dailyNotes || [])].sort((a, b) =>
+    a.date !== b.date ? (a.date < b.date ? 1 : -1) : a.createdAt < b.createdAt ? 1 : -1
+  );
+  const todayStr = todayISO();
+  const todayNotesCount = wsDailyNotes.filter((n) => n.date === todayStr).length;
 
   const activeWorkers = data.workers.filter((w) => !w.archived);
   const effectiveTimerWorkerId = activeWorkers.some((w) => w.id === timerWorkerId)
@@ -418,6 +430,230 @@ export const WorkshopDetailView: React.FC = () => {
           <div className="flex items-center gap-2 text-[13px] font-medium text-amber-700 dark:text-amber-400 pt-1">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{t.alerts.halfWay}</span>
+          </div>
+        )}
+      </div>
+
+      {/* شنو وقع اليوم / ملاحظات الورشة */}
+      <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <MessageSquareText className="w-4 h-4 text-[#0F4C5C] dark:text-cyan-400 shrink-0" />
+            <h2 className="text-[15px] font-semibold text-slate-900 dark:text-white">
+              {lang === 'fr'
+                ? "Ce qui s'est passé aujourd'hui / Notes"
+                : lang === 'en'
+                  ? "What happened today / Notes"
+                  : lang === 'es'
+                    ? 'Qué pasó hoy / Notas'
+                    : lang === 'ar'
+                      ? 'ماذا حدث اليوم / ملاحظات'
+                      : 'شنو وقع اليوم / ملاحظات'}
+            </h2>
+          </div>
+          <span className="text-xs font-medium tabular-nums text-slate-500 dark:text-slate-400">
+            {lang === 'fr'
+              ? `${todayNotesCount} note(s) aujourd'hui · ${wsDailyNotes.length} au total`
+              : lang === 'en'
+                ? `${todayNotesCount} today · ${wsDailyNotes.length} total`
+                : lang === 'es'
+                  ? `${todayNotesCount} hoy · ${wsDailyNotes.length} en total`
+                  : lang === 'ar'
+                    ? `${todayNotesCount} اليوم · ${wsDailyNotes.length} إجمالاً`
+                    : `${todayNotesCount} اليوم · ${wsDailyNotes.length} فالمجموع`}
+          </span>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const text = dailyNoteText.trim();
+            if (!text) return;
+            const note: WorkshopDailyNote = {
+              id: uid('dn'),
+              date: dailyNoteDate || todayStr,
+              text,
+              createdAt: new Date().toISOString(),
+              author: data.settings.ownerName,
+            };
+            upsertWorkshop({
+              ...ws,
+              dailyNotes: [note, ...(ws.dailyNotes || [])],
+              updatedAt: new Date().toISOString(),
+            });
+            setDailyNoteText('');
+            setDailyNoteDate(todayStr);
+          }}
+          className="space-y-2"
+        >
+          <textarea
+            rows={2}
+            value={dailyNoteText}
+            onChange={(e) => setDailyNoteText(e.target.value)}
+            placeholder={
+              lang === 'fr'
+                ? "Ex : Aujourd'hui on a fini la peinture, demain le plâtre, le client veut changer la couleur..."
+                : lang === 'en'
+                  ? 'E.g. Finished painting today, starting plaster tomorrow, client wants to change color...'
+                  : lang === 'es'
+                    ? 'Ej.: Hoy terminamos la pintura, mañana yeso, el cliente quiere cambiar el color...'
+                    : lang === 'ar'
+                      ? 'مثال: اليوم أنهينا الصباغة، غداً نبدأ الجبس، العميل يريد تغيير اللون...'
+                      : 'مثال: اليوم سالينا الصباغة، غدا نبداو الجبس، الكليان قال بغا يبدل اللون...'
+            }
+            className="w-full px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm leading-relaxed text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F4C5C]/40"
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <input
+              type="date"
+              value={dailyNoteDate}
+              onChange={(e) => setDailyNoteDate(e.target.value)}
+              className="min-h-[38px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs tabular-nums"
+            />
+            <button
+              type="submit"
+              disabled={!dailyNoteText.trim()}
+              className="min-h-[38px] px-4 rounded-lg bg-[#0F4C5C] hover:bg-[#0c3d4a] disabled:opacity-50 text-white text-[13px] font-semibold flex items-center gap-1.5"
+            >
+              <Plus className="w-4 h-4" />
+              <span>
+                {lang === 'fr'
+                  ? 'Enregistrer la note'
+                  : lang === 'en'
+                    ? 'Save note'
+                    : lang === 'es'
+                      ? 'Guardar nota'
+                      : lang === 'ar'
+                        ? 'حفظ الملاحظة'
+                        : 'حفظ الملاحظة'}
+              </span>
+            </button>
+          </div>
+        </form>
+
+        {wsDailyNotes.length === 0 ? (
+          <p className="text-[13px] text-slate-500 dark:text-slate-400 py-2">
+            {lang === 'fr'
+              ? "Aucune note enregistrée pour ce chantier aujourd'hui."
+              : lang === 'en'
+                ? 'No daily notes written for this workshop yet.'
+                : lang === 'es'
+                  ? 'Aún no hay notas escritas para esta obra.'
+                  : lang === 'ar'
+                    ? 'لا توجد ملاحظات مسجلة في هذه الورشة بعد.'
+                    : 'ما كتبتي حتى ملاحظة في هاد الورشة بعد.'}
+          </p>
+        ) : (
+          <div className="divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800">
+            {wsDailyNotes.map((note) => {
+              const isToday = note.date === todayStr;
+              const isEditing = editingNoteId === note.id;
+              return (
+                <div
+                  key={note.id}
+                  className={`py-3 flex items-start justify-between gap-3 ${
+                    isToday ? 'bg-cyan-50/40 dark:bg-cyan-950/15 -mx-2 px-2 rounded-lg' : ''
+                  }`}
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    {isEditing ? (
+                      <div className="space-y-2">
+                        <textarea
+                          rows={2}
+                          value={editingNoteText}
+                          onChange={(e) => setEditingNoteText(e.target.value)}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100"
+                        />
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const trimmed = editingNoteText.trim();
+                              if (!trimmed) return;
+                              upsertWorkshop({
+                                ...ws,
+                                dailyNotes: (ws.dailyNotes || []).map((n) =>
+                                  n.id === note.id ? { ...n, text: trimmed } : n
+                                ),
+                                updatedAt: new Date().toISOString(),
+                              });
+                              setEditingNoteId(null);
+                              setEditingNoteText('');
+                            }}
+                            className="px-3 py-1 rounded-md bg-emerald-600 text-white text-xs font-semibold flex items-center gap-1"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>{t.save}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingNoteId(null);
+                              setEditingNoteText('');
+                            }}
+                            className="px-3 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300"
+                          >
+                            {t.cancel}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-sm text-slate-800 dark:text-slate-100 whitespace-pre-wrap leading-relaxed">
+                        {note.text}
+                      </p>
+                    )}
+                    <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                      {isToday
+                        ? lang === 'fr'
+                          ? `Aujourd'hui (${note.date})`
+                          : lang === 'en'
+                            ? `Today (${note.date})`
+                            : lang === 'es'
+                              ? `Hoy (${note.date})`
+                              : `اليوم (${note.date})`
+                        : note.date}
+                      {note.author ? ` · ${note.author}` : ''}
+                    </p>
+                  </div>
+                  {!isEditing && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        aria-label={t.edit}
+                        title={t.edit}
+                        onClick={() => {
+                          setEditingNoteId(note.id);
+                          setEditingNoteText(note.text);
+                        }}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-[#0F4C5C] dark:hover:text-cyan-400"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={t.delete}
+                        title={t.delete}
+                        onClick={() =>
+                          requestConfirm({
+                            title: t.delete,
+                            message: note.text,
+                            onConfirm: () =>
+                              upsertWorkshop({
+                                ...ws,
+                                dailyNotes: (ws.dailyNotes || []).filter((n) => n.id !== note.id),
+                                updatedAt: new Date().toISOString(),
+                              }),
+                          })
+                        }
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-red-600"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

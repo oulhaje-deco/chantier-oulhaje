@@ -44,6 +44,14 @@ export interface WorkshopConditions {
   rooms: string[];
 }
 
+export interface WorkshopDailyNote {
+  id: string;
+  date: string; // YYYY-MM-DD
+  text: string;
+  createdAt: string;
+  author?: string;
+}
+
 export interface Workshop {
   id: string;
   title: string;
@@ -65,6 +73,7 @@ export interface Workshop {
   conditions: WorkshopConditions;
   checklist: ChecklistTask[];
   assignedWorkerIds: string[];
+  dailyNotes?: WorkshopDailyNote[];
   archived?: boolean;
   settledAt?: string;
   createdAt: string;
@@ -406,6 +415,7 @@ export interface AIProposedAction {
     | 'stop_timer'
     | 'buy_stock'
     | 'add_workshop'
+    | 'add_workshop_note'
     | 'add_reminder'
     | 'none';
   label: string;

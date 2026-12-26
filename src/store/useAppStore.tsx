@@ -1420,6 +1420,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
         return `${t.ai.actionDone} ("${title}")`;
       }
+      if (action.type === 'add_workshop_note') {
+        const targetWs = data.workshops.find((w) => w.id === fallbackWsId);
+        const noteText = String(p.note || '').trim();
+        if (targetWs && noteText) {
+          const noteDate = String(p.date || todayISO());
+          const newNote = {
+            id: uid('dn'),
+            date: noteDate,
+            text: noteText,
+            createdAt: new Date().toISOString(),
+            author: data.settings.ownerName,
+          };
+          upsertWorkshop({
+            ...targetWs,
+            dailyNotes: [newNote, ...(targetWs.dailyNotes || [])],
+            updatedAt: new Date().toISOString(),
+          });
+          return `تسجلات الملاحظة فـ "${targetWs.title}": ${noteText}`;
+        }
+        return t.toasts.done;
+      }
       if (action.type === 'add_reminder') {
         setData((prev) => ({
           ...prev,

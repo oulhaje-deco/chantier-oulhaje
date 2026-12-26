@@ -1,10 +1,16 @@
-import { AppData, CurrencyCode, LanguageCode } from '../types';
+import { AIProposedAction, AppData, CurrencyCode, LanguageCode } from '../types';
 import {
   getDroguerieBalance,
   getWorkerStats,
   getWorkshopProfit,
   todayISO,
 } from './calculations';
+import { buildFullLocalReply } from './localAssistantEngine';
+
+export interface LocalAnswerResult {
+  reply: string;
+  proposedAction?: AIProposedAction;
+}
 
 function unitWord(currency: CurrencyCode, lang: LanguageCode): string {
   if (currency === 'EUR') return '€';
@@ -210,9 +216,6 @@ export function detectMessageLanguage(
 const ACTION_RE =
   /(^|\s)(زيد|أضف|ضيف|سجل|عطيت|عطي|بدا|شغل|وقف|حبس|سالي|شري|دير\s+تذكير|فكرني|خلق|صاوب|ajoute|enregistre|démarre|arrête|achète|add|record|start|stop|buy|remind|añade|agrega|registra|compra|rnu|fki|sbedd)(\s|$)/i;
 
-const ADVICE_RE =
-  /(كيف|كيفاش|شنو\s+ندير|أشنو\s+ندير|رطوبة|جوتن|سامبل|ستيكو|ديكور|صباغة\s+الخشب|الحديد|صدا|واتساب|رسالة|بريد|مقارنة|تحليل|خطة|نصيحة|comment|pourquoi|humidité|stucco|whatsapp|message|rédige|écris|how\s+to|why|humidity|email|draft|write|cómo|humedad|redacta|amek|taluɣt)/i;
-
 const NUMBER_RE =
   /(شحال|أشحال|كم|ربح|ربحت|مصاريف|مصروف|صرفت|باقي|خلص|تخلص|ثمن|مدخول|دخلت|أحسن|أفضل|فلوس|حساب|combien|bénéfice|benefice|profit|dépense|depense|dépensé|reste|payé|prix|meilleur|chiffre|gagné|gagne|revenu|how\s+much|expense|spent|remaining|paid|best|revenue|earned|earn|made|income|cuánto|gasto|beneficio|ganado|queda|mejor|manect|rbiḥeɣ)/i;
 
@@ -241,23 +244,14 @@ const QUERY_STOP_WORDS = new Set([
   'أحسن', 'احسن', 'أفضل', 'افضل', 'أكثر', 'اكثر', 'مهارة', 'واش',
   'ليا', 'ليك', 'ليهم', 'لينا', 'عند', 'عندي', 'عندك', 'عندنا', 'عندهم', 'دابا', 'دبا', 'فين', 'شكون', 'علاش',
   'فوق', 'تحت', 'بعد', 'قبل', 'بين', 'غير', 'بلا', 'بزاف', 'شوية', 'شي', 'حاجة', 'اليوم', 'غدا', 'البارح',
+  'الشهر', 'شهر', 'هاد', 'هادي', 'هادا', 'لائحة', 'قائمة', 'الورشات', 'ورشتي', 'نشيطة', 'النشطة', 'الموجودة',
+  'هو', 'هي', 'هم', 'ما', 'وما', 'وشنو', 'أو', 'او', 'اللي', 'ها', 'فيه', 'فيها', 'الأحسن', 'الأفضل', 'أحسن', 'أفضل',
   'تذكير', 'التذكير', 'تذكيرات', 'التذكيرات', 'موعد', 'مواعيد', 'الموعد', 'المواعيد', 'برنامج', 'البرنامج',
   'عمال', 'العمال', 'عامل', 'خدام', 'خدامة', 'الخدامة', 'عدد', 'العدد', 'سلعة', 'السلعة', 'مخزون', 'المخزون',
+  'الشانطي', 'شانطي', 'وقع', 'واقع', 'طرا', 'ملاحظة', 'ملاحظات', 'أخبار', 'اخبار', 'الجديد',
   'rapport', 'complet', 'chantier', 'chantiers', 'détails', 'details', 'sur', 'des', 'les', 'une', 'mon', 'mes', 'meilleur', 'meilleure', 'quel', 'quelle', 'combien', 'rappel', 'rappels', 'pour', 'dans', 'avec', 'plus', 'reste',
   'full', 'report', 'about', 'all', 'workshop', 'site', 'expenses', 'profit', 'best', 'what', 'how', 'much', 'many', 'reminder', 'reminders', 'informe', 'obra', 'sobre', 'mejor', 'cuanto', 'cuantos', 'recordatorio',
 ]);
-
-function statusLabel(status: string, lang: LanguageCode): string {
-  const map: Record<string, Record<LanguageCode, string>> = {
-    new: { dar: 'جديدة', ar: 'جديدة', fr: 'Nouveau', en: 'New', es: 'Nueva', zgh: 'Amaynu' },
-    in_progress: { dar: 'خدامة حالياً', ar: 'قيد التنفيذ', fr: 'En cours', en: 'In progress', es: 'En curso', zgh: 'G ubrid' },
-    completed: { dar: 'ساليناها', ar: 'مكتملة', fr: 'Terminé', en: 'Completed', es: 'Completada', zgh: 'Tfuk' },
-    paid: { dar: 'مخلصة', ar: 'مدفوعة', fr: 'Payé', en: 'Paid', es: 'Pagada', zgh: 'Ittuxelles' },
-    settled: { dar: 'مصفّية', ar: 'مسوّاة', fr: 'Réglé', en: 'Settled', es: 'Liquidada', zgh: 'Ittufru' },
-    cancelled: { dar: 'ملغاة', ar: 'ملغاة', fr: 'Annulé', en: 'Cancelled', es: 'Cancelada', zgh: 'Ittubṭel' },
-  };
-  return map[status]?.[lang] ?? status;
-}
 
 function findMatchingWorkshops(rawQuestion: string, workshops: AppData['workshops']): AppData['workshops'] {
   const q = normalize(rawQuestion);
@@ -293,105 +287,6 @@ function findMatchingWorkshops(rawQuestion: string, workshops: AppData['workshop
       words.some((word) => word === kw || (kw.length >= 4 && (word.startsWith(kw) || word === `ال${kw}`)))
     );
   });
-}
-
-function summaryPrefix(lang: LanguageCode): string {
-  if (lang === 'fr') return 'Résumé :';
-  if (lang === 'en') return 'Summary:';
-  if (lang === 'es') return 'Resumen:';
-  if (lang === 'zgh') return 'Agzul:';
-  return 'الخلاصة:';
-}
-
-function formatWorkshopBlock(
-  w: AppData['workshops'][number],
-  expenses: AppData['expenses'],
-  lang: LanguageCode,
-  u: string,
-  includeExpenseLines: boolean
-): string[] {
-  const pf = getWorkshopProfit(w, expenses);
-  const wsExpenses = expenses
-    .filter((e) => e.workshopId === w.id)
-    .sort((a, b) => (a.date < b.date ? -1 : 1));
-  const rem = Math.max(0, pf.clientRemaining);
-  const stLabel = statusLabel(w.status, lang);
-  const lines: string[] = [];
-
-  if (lang === 'dar') {
-    lines.push(`• الورشة: ${w.title} — الحالة: ${stLabel}`);
-    if (w.clientName) lines.push(`• الزبون: ${w.clientName}${w.clientPhone ? ` (${w.clientPhone})` : ''}`);
-    lines.push(`• التاريخ: من ${w.startDate} حتى ${w.endDate}`);
-    lines.push(`• الثمن المتفق عليه: ${fmtNum(w.agreedPrice)} ${u} | المخلص: ${fmtNum(w.paidAmount)} ${u} | الباقي عند الزبون: ${fmtNum(rem)} ${u}`);
-    lines.push(`• المصاريف (${wsExpenses.length} عملية): ${fmtNum(pf.totalExpenses)} ${u} | الربح الحقيقي: ${fmtNum(pf.realProfit)} ${u}`);
-    if (includeExpenseLines && wsExpenses.length > 0) {
-      lines.push(`• تفاصيل المصاريف:`);
-      for (const e of wsExpenses) {
-        lines.push(`  • ${e.date} — ${e.category}: ${fmtNum(e.amount)} ${u}${e.note ? ` (${e.note})` : ''}${e.paidBy ? ` — خلصها: ${e.paidBy}` : ''}`);
-      }
-    }
-  } else if (lang === 'ar') {
-    lines.push(`• الورشة: ${w.title} — الحالة: ${stLabel}`);
-    if (w.clientName) lines.push(`• العميل: ${w.clientName}${w.clientPhone ? ` (${w.clientPhone})` : ''}`);
-    lines.push(`• التاريخ: من ${w.startDate} إلى ${w.endDate}`);
-    lines.push(`• السعر المتفق عليه: ${fmtNum(w.agreedPrice)} ${u} | المدفوع: ${fmtNum(w.paidAmount)} ${u} | المتبقي لدى العميل: ${fmtNum(rem)} ${u}`);
-    lines.push(`• المصاريف (${wsExpenses.length} عملية): ${fmtNum(pf.totalExpenses)} ${u} | الربح الحقيقي: ${fmtNum(pf.realProfit)} ${u}`);
-    if (includeExpenseLines && wsExpenses.length > 0) {
-      lines.push(`• تفاصيل المصاريف:`);
-      for (const e of wsExpenses) {
-        lines.push(`  • ${e.date} — ${e.category}: ${fmtNum(e.amount)} ${u}${e.note ? ` (${e.note})` : ''}${e.paidBy ? ` — بواسطة: ${e.paidBy}` : ''}`);
-      }
-    }
-  } else if (lang === 'fr') {
-    lines.push(`• Chantier : ${w.title} — Statut : ${stLabel}`);
-    if (w.clientName) lines.push(`• Client : ${w.clientName}${w.clientPhone ? ` (${w.clientPhone})` : ''}`);
-    lines.push(`• Dates : du ${w.startDate} au ${w.endDate}`);
-    lines.push(`• Prix convenu : ${fmtNum(w.agreedPrice)} ${u} | Payé : ${fmtNum(w.paidAmount)} ${u} | Reste client : ${fmtNum(rem)} ${u}`);
-    lines.push(`• Dépenses (${wsExpenses.length}) : ${fmtNum(pf.totalExpenses)} ${u} | Bénéfice réel : ${fmtNum(pf.realProfit)} ${u}`);
-    if (includeExpenseLines && wsExpenses.length > 0) {
-      lines.push(`• Détail des dépenses :`);
-      for (const e of wsExpenses) {
-        lines.push(`  • ${e.date} — ${e.category} : ${fmtNum(e.amount)} ${u}${e.note ? ` (${e.note})` : ''}${e.paidBy ? ` — payé par : ${e.paidBy}` : ''}`);
-      }
-    }
-  } else if (lang === 'es') {
-    lines.push(`• Obra: ${w.title} — Estado: ${stLabel}`);
-    if (w.clientName) lines.push(`• Cliente: ${w.clientName}${w.clientPhone ? ` (${w.clientPhone})` : ''}`);
-    lines.push(`• Fechas: del ${w.startDate} al ${w.endDate}`);
-    lines.push(`• Precio acordado: ${fmtNum(w.agreedPrice)} ${u} | Pagado: ${fmtNum(w.paidAmount)} ${u} | Pendiente: ${fmtNum(rem)} ${u}`);
-    lines.push(`• Gastos (${wsExpenses.length}): ${fmtNum(pf.totalExpenses)} ${u} | Beneficio real: ${fmtNum(pf.realProfit)} ${u}`);
-    if (includeExpenseLines && wsExpenses.length > 0) {
-      lines.push(`• Detalle de gastos:`);
-      for (const e of wsExpenses) {
-        lines.push(`  • ${e.date} — ${e.category}: ${fmtNum(e.amount)} ${u}${e.note ? ` (${e.note})` : ''}`);
-      }
-    }
-  } else if (lang === 'zgh') {
-    lines.push(`• Aɣarm: ${w.title} — Addad: ${stLabel}`);
-    if (w.clientName) lines.push(`• Amsaɣ: ${w.clientName}`);
-    lines.push(`• Azemz: ${w.startDate} - ${w.endDate}`);
-    lines.push(`• Atig: ${fmtNum(w.agreedPrice)} ${u} | Ittuxelles: ${fmtNum(w.paidAmount)} ${u} | Yeggran: ${fmtNum(rem)} ${u}`);
-    lines.push(`• Imesrufen (${wsExpenses.length}): ${fmtNum(pf.totalExpenses)} ${u} | Rrbeḥ: ${fmtNum(pf.realProfit)} ${u}`);
-    if (includeExpenseLines && wsExpenses.length > 0) {
-      for (const e of wsExpenses) {
-        lines.push(`  • ${e.date} — ${e.category}: ${fmtNum(e.amount)} ${u}${e.note ? ` (${e.note})` : ''}`);
-      }
-    }
-  } else {
-    lines.push(`• Site: ${w.title} — Status: ${stLabel}`);
-    if (w.clientName) lines.push(`• Client: ${w.clientName}${w.clientPhone ? ` (${w.clientPhone})` : ''}`);
-    lines.push(`• Dates: ${w.startDate} to ${w.endDate}`);
-    lines.push(`• Agreed price: ${fmtNum(w.agreedPrice)} ${u} | Paid: ${fmtNum(w.paidAmount)} ${u} | Remaining: ${fmtNum(rem)} ${u}`);
-    lines.push(`• Expenses (${wsExpenses.length}): ${fmtNum(pf.totalExpenses)} ${u} | Real profit: ${fmtNum(pf.realProfit)} ${u}`);
-    if (includeExpenseLines && wsExpenses.length > 0) {
-      lines.push(`• Expense breakdown:`);
-      for (const e of wsExpenses) {
-        lines.push(`  • ${e.date} — ${e.category}: ${fmtNum(e.amount)} ${u}${e.note ? ` (${e.note})` : ''}${e.paidBy ? ` — paid by: ${e.paidBy}` : ''}`);
-      }
-    }
-  }
-
-  return lines;
 }
 
 function wakeReply(lang: LanguageCode): string {
@@ -432,7 +327,7 @@ function notUnderstoodReply(lang: LanguageCode): string {
 function greetingReply(lang: LanguageCode): string {
   switch (lang) {
     case 'ar':
-      return 'أهلاً وسهلاً، كيف يمكنني مساعدتك؟';
+      return 'عليكم السلام ورحمة الله، كيف يمكنني مساعدتك؟';
     case 'fr':
       return 'Bonjour, comment puis-je vous aider ?';
     case 'en':
@@ -443,7 +338,7 @@ function greetingReply(lang: LanguageCode): string {
       return 'Azul! Amek zemreɣ ad k-ɛiwneɣ?';
     case 'dar':
     default:
-      return 'وعليكم السلام، كيفاش نقدر نعاونك؟';
+      return 'عليكم السلام ورحمة الله، كيفاش نقدر نعاونك؟';
   }
 }
 
@@ -452,6 +347,10 @@ const WAKE_ONLY_RE =
 
 const WAKE_PREFIX_RE =
   /^(يا\s+مساعد|يا\s+المساعد|يا\s+مساعدي|أجي\s+لهنا|اجي\s+لهنا|أجي|اجي|مساعدي|المساعد|مساعد|ألو|الو|hey\s+assistant|ok\s+assistant|dis\s+assistant|assistant|allo|oye\s+asistente|asistente)\s+/i;
+
+const SALAM_RE = /(السلام\s+عليكم|سلام\s+عليكم|\bسلام\b|\bsalam\b)/i;
+const SALAM_PREFIX_RE =
+  /^(السلام\s+عليكم\s+ورحمة\s+الله\s+وبركاته|السلام\s+عليكم\s+ورحمة\s+الله|السلام\s+عليكم|سلام\s+عليكم|السلام|سلام|salam\s+alikoum|salam)\s+/i;
 
 const GREETING_ONLY_RE =
   /^(السلام\s+عليكم|سلام\s+عليكم|السلام|سلام|صباح\s+الخير|مساء\s+الخير|مرحبا|مرحباً|أهلا|أهلاً|salam\s+alikoum|salam|bonjour|bonsoir|salut|coucou|hello|hi|hey|hola|azul)(\s+(عليك|ورحمة\s+الله|خويا|صاحبي|assistant|مساعد|يا\s+مساعد))?$/i;
@@ -513,7 +412,6 @@ export function tryInstantLocalAnswer(
 ): string | null {
   const initialQ = normalize(rawQuestion);
   if (!initialQ) return notUnderstoodReply(lang);
-  if (initialQ.length > 180) return null;
 
   // 0) Exact wake word call (e.g. "يا مساعد", "أجي", "assistant")
   if (WAKE_ONLY_RE.test(initialQ)) {
@@ -535,769 +433,362 @@ export function tryInstantLocalAnswer(
     return notUnderstoodReply(lang);
   }
 
-  // Never intercept action commands, trade advice, or WhatsApp drafting
-  if (ACTION_RE.test(q) || ADVICE_RE.test(q)) return null;
+  // Multi-part full-question engine: reads the entire question without truncating and answers ALL parts!
+  return buildFullLocalReply(strippedRaw, data, lang, currency, nowMs);
+}
 
+function buildMissingInfoReply(
+  lang: LanguageCode,
+  data: AppData,
+  currency: CurrencyCode,
+  nowMs: number
+): string {
   const u = unitWord(currency, lang);
   const activeWorkshops = data.workshops.filter((w) => !w.archived && w.status !== 'cancelled');
   const activeWsIds = new Set(activeWorkshops.map((w) => w.id));
   const activeExpenses = data.expenses.filter((e) => activeWsIds.has(e.workshopId));
   const activeWorkers = data.workers.filter((w) => !w.archived);
-  const wsTitleById = new Map<string, string>();
-  data.workshops.forEach((w) => wsTitleById.set(w.id, w.title));
+  const totalIncome = activeWorkshops.reduce((s, w) => s + w.paidAmount, 0);
+  const totalExpenses = activeExpenses.reduce((s, e) => s + e.amount, 0);
+  const netProfit = totalIncome - totalExpenses;
+  const pendingReminders = data.reminders.filter((r) => !r.done).length;
+  const wsNames = activeWorkshops.slice(0, 4).map((w) => w.title).join('، ');
+  const workerNames = activeWorkers.slice(0, 4).map((w) => w.name).join('، ');
+  // Suppress unused warning while keeping signature consistent
+  void nowMs;
 
-  // Match ALL workshops/apartments matching the question (supports multi-apartment names like "ورش جابر")
-  const matchedWorkshops = findMatchingWorkshops(strippedRaw, activeWorkshops);
+  if (lang === 'ar') {
+    return [
+      'هذه المعلومة غير متوفرة، الموجود في التطبيق هو:',
+      `• الأوراش النشطة: ${activeWorkshops.length}${wsNames ? ` (${wsNames})` : ''}`,
+      `• العمال: ${activeWorkers.length}${workerNames ? ` (${workerNames})` : ''}`,
+      `• المصاريف: ${fmtNum(totalExpenses)} ${u} (${activeExpenses.length} عملية)`,
+      `• صافي الربح: ${fmtNum(netProfit)} ${u}`,
+      `• المخزون: ${data.stockItems.length} منتج | العملاء: ${data.clients.length} | الموردون: ${data.drogueries.length} | التذكيرات: ${pendingReminders}`,
+    ].join('\n');
+  }
+  if (lang === 'fr') {
+    return [
+      'Cette information n’est pas disponible. Voici ce qui existe dans l’application :',
+      `• Chantiers actifs : ${activeWorkshops.length}${wsNames ? ` (${wsNames})` : ''}`,
+      `• Ouvriers : ${activeWorkers.length}${workerNames ? ` (${workerNames})` : ''}`,
+      `• Dépenses : ${fmtNum(totalExpenses)} ${u} (${activeExpenses.length} opérations)`,
+      `• Bénéfice net : ${fmtNum(netProfit)} ${u}`,
+      `• Stock : ${data.stockItems.length} | Clients : ${data.clients.length} | Fournisseurs : ${data.drogueries.length} | Rappels : ${pendingReminders}`,
+    ].join('\n');
+  }
+  if (lang === 'en') {
+    return [
+      'This information is not available. Here is what is currently in the app:',
+      `• Active workshops: ${activeWorkshops.length}${wsNames ? ` (${wsNames})` : ''}`,
+      `• Workers: ${activeWorkers.length}${workerNames ? ` (${workerNames})` : ''}`,
+      `• Expenses: ${fmtNum(totalExpenses)} ${u} (${activeExpenses.length} entries)`,
+      `• Net profit: ${fmtNum(netProfit)} ${u}`,
+      `• Stock: ${data.stockItems.length} | Clients: ${data.clients.length} | Suppliers: ${data.drogueries.length} | Reminders: ${pendingReminders}`,
+    ].join('\n');
+  }
+  if (lang === 'es') {
+    return [
+      'Esta información no está disponible. Lo que sí hay en la aplicación es:',
+      `• Obras activas: ${activeWorkshops.length}${wsNames ? ` (${wsNames})` : ''}`,
+      `• Trabajadores: ${activeWorkers.length}${workerNames ? ` (${workerNames})` : ''}`,
+      `• Gastos: ${fmtNum(totalExpenses)} ${u} (${activeExpenses.length} registros)`,
+      `• Beneficio neto: ${fmtNum(netProfit)} ${u}`,
+      `• Stock: ${data.stockItems.length} | Clientes: ${data.clients.length} | Proveedores: ${data.drogueries.length} | Recordatorios: ${pendingReminders}`,
+    ].join('\n');
+  }
+  if (lang === 'zgh') {
+    return `Talɣut-a ur telli ara. Ayen yellan d: ${activeWorkshops.length} iɣarman, ${activeWorkers.length} ixddamen, imesrufen ${fmtNum(totalExpenses)} ${u}, rbeḥ ${fmtNum(netProfit)} ${u}.`;
+  }
+  return [
+    'هاد المعلومة ما كايناش، اللي كاين هو:',
+    `• الأوراش النشيطة: ${activeWorkshops.length}${wsNames ? ` (${wsNames})` : ''}`,
+    `• العمال: ${activeWorkers.length}${workerNames ? ` (${workerNames})` : ''}`,
+    `• المصاريف: ${fmtNum(totalExpenses)} ${u} (${activeExpenses.length} عملية)`,
+    `• الربح الصافي: ${fmtNum(netProfit)} ${u}`,
+    `• السلعة: ${data.stockItems.length} منتج | الزبناء: ${data.clients.length} | الدروكريات: ${data.drogueries.length} | التذكيرات: ${pendingReminders}`,
+  ].join('\n');
+}
 
-  // Match specific worker by name
+function parseLocalAction(
+  rawQuestion: string,
+  data: AppData,
+  lang: LanguageCode,
+  currency: CurrencyCode
+): LocalAnswerResult | null {
+  const q = normalize(rawQuestion);
+  const stripped = q.replace(WAKE_PREFIX_RE, '').trim();
+  if (!ACTION_RE.test(stripped)) return null;
+
+  const u = unitWord(currency, lang);
+  const activeWorkshops = data.workshops.filter((w) => !w.archived && w.status !== 'cancelled');
+  const activeWorkers = data.workers.filter((w) => !w.archived);
+  const amountMatch = stripped.match(/(\d+(?:[.,]\d+)?)/);
+  const amount = amountMatch ? Number(amountMatch[1].replace(',', '.')) : 0;
+  const matchedWs = findMatchingWorkshops(rawQuestion, activeWorkshops)[0] || activeWorkshops[0];
   const matchedWorker = activeWorkers.find((w) => {
     const full = normalize(w.name);
     const first = full.split(' ')[0] || '';
-    return (full.length >= 3 && q.includes(full)) || (first.length >= 4 && q.includes(first));
+    return (full.length >= 3 && stripped.includes(full)) || (first.length >= 4 && stripped.includes(first));
   });
 
-  // 0d) Pending reminders query
-  if (REMINDER_RE.test(q) && matchedWorkshops.length === 0) {
-    const pending = data.reminders.filter((r) => !r.done);
-    if (pending.length === 0) {
-      if (lang === 'fr') return 'Aucun rappel en attente.';
-      if (lang === 'en') return 'You have no pending reminders.';
-      if (lang === 'es') return 'No tienes recordatorios pendientes.';
-      if (lang === 'ar') return 'لا توجد تذكيرات معلقة حالياً.';
-      return 'ما عندك حتى تذكير دابا.';
+  // Add daily note to workshop
+  if (/(ملاحظة|ملاحضة|note|remarque)/i.test(stripped) && /(زيد|أضف|ضيف|سجل|كتب|ajoute|enregistre|add|save|record|añade|agrega)/i.test(stripped)) {
+    const colonIdx = rawQuestion.indexOf(':');
+    const noteText = (
+      colonIdx >= 0
+        ? rawQuestion.slice(colonIdx + 1)
+        : rawQuestion
+            .replace(/^(يا\s+مساعد|أجي|اجي)\s+/i, '')
+            .replace(/(زيد|أضف|ضيف|سجل|كتب|ملاحظة|ملاحضة|اليوم|في|ف|فـ|ajoute\s+une?\s+note|add\s+note)/gi, '')
+    ).trim();
+    if (noteText && matchedWs) {
+      const label =
+        lang === 'fr'
+          ? `Ajouter une note à ${matchedWs.title}`
+          : lang === 'en'
+            ? `Add note to ${matchedWs.title}`
+            : lang === 'es'
+              ? `Añadir nota a ${matchedWs.title}`
+              : `حفظ ملاحظة فـ ${matchedWs.title}`;
+      return {
+        reply:
+          lang === 'fr'
+            ? `Confirmez pour enregistrer cette note dans ${matchedWs.title} :\n"${noteText}"`
+            : lang === 'en'
+              ? `Confirm saving this note in ${matchedWs.title}:\n"${noteText}"`
+              : lang === 'es'
+                ? `Confirma guardar esta nota en ${matchedWs.title}:\n"${noteText}"`
+                : `أكد باش نسجل هاد الملاحظة فـ "${matchedWs.title}":\n"${noteText}"`,
+        proposedAction: {
+          type: 'add_workshop_note',
+          label,
+          payload: {
+            workshopId: matchedWs.id,
+            note: noteText,
+            date: todayISO(),
+          },
+        },
+      };
     }
-    const header =
+  }
+
+  // Add reminder
+  if (/(تذكير|فكرني|rappel|remind|recordatorio)/i.test(stripped)) {
+    const note = rawQuestion
+      .replace(/^(يا\s+مساعد|أجي|اجي)\s+/i, '')
+      .replace(/(دير|زيد|أضف|سجل|فكرني\s+ب?|فكرني|تذكير|ajoute\s+un?\s+rappel|add\s+reminder)/gi, '')
+      .trim();
+    if (!note) return null;
+    const label =
       lang === 'fr'
-        ? `Rappels (${pending.length}) :`
+        ? `Ajouter un rappel : ${note}`
         : lang === 'en'
-          ? `Reminders (${pending.length}):`
+          ? `Add reminder: ${note}`
           : lang === 'es'
-            ? `Recordatorios (${pending.length}):`
+            ? `Añadir recordatorio: ${note}`
             : lang === 'ar'
-              ? `التذكيرات (${pending.length}):`
-              : `التذكيرات (${pending.length}):`;
-    return [header, ...pending.slice(0, 6).map((r) => `• ${r.date} — ${r.text}`)].join('\n');
+              ? `إضافة تذكير: ${note}`
+              : `نزيد تذكير: ${note}`;
+    return {
+      reply:
+        lang === 'fr'
+          ? 'Confirmez pour ajouter ce rappel :'
+          : lang === 'en'
+            ? 'Please confirm to add this reminder:'
+            : lang === 'es'
+              ? 'Confirma para añadir este recordatorio:'
+              : lang === 'ar'
+                ? 'أكد لإضافة هذا التذكير:'
+                : 'أكد باش نزيد هاد التذكير:',
+      proposedAction: {
+        type: 'add_reminder',
+        label,
+        payload: { note, date: todayISO() },
+      },
+    };
   }
 
-  // 0e) Quick count questions ("شحال من ورشة عندي؟", "combien d'ouvriers ?")
-  const askCount = /(شحال\s+من|كم\s+عدد|عدد\s+ال|combien\s+de|combien\s+d|how\s+many|cuántos|cuantos)/i.test(q);
-  if (askCount && matchedWorkshops.length === 0 && !matchedWorker) {
-    if (/(ورشة|ورش|اوراش|أوراش|chantier|site|workshop|obra)/i.test(q)) {
-      if (lang === 'fr') return `Vous avez ${activeWorkshops.length} chantier(s) actif(s).`;
-      if (lang === 'en') return `You have ${activeWorkshops.length} active workshop(s).`;
-      if (lang === 'es') return `Tienes ${activeWorkshops.length} obra(s) activa(s).`;
-      if (lang === 'ar') return `لديك ${activeWorkshops.length} ورشة نشطة.`;
-      return `عندك ${activeWorkshops.length} أوراش نشيطة.`;
+  // Stop timer
+  if (/(وقف|حبس|سالي|arrête|arrete|stop)/i.test(stripped) && /(كرونو|مؤقت|chrono|timer)/i.test(stripped)) {
+    const running =
+      (matchedWorker && data.timeEntries.find((te) => te.status !== 'stopped' && te.personId === matchedWorker.id)) ||
+      data.timeEntries.find((te) => te.status !== 'stopped');
+    if (!running) {
+      return {
+        reply:
+          lang === 'fr'
+            ? 'Aucun chrono actif à arrêter.'
+            : lang === 'en'
+              ? 'There is no running timer to stop.'
+              : lang === 'es'
+                ? 'No hay cronómetros activos.'
+                : lang === 'ar'
+                  ? 'لا يوجد مؤقت نشط لإيقافه.'
+                  : 'ما كاين حتى كرونو خدام باش نوقفو.',
+      };
     }
-    if (/(خدام|عامل|عمال|ouvrier|worker|trabajador)/i.test(q)) {
-      if (lang === 'fr') return `Vous avez ${activeWorkers.length} ouvrier(s) actif(s).`;
-      if (lang === 'en') return `You have ${activeWorkers.length} active worker(s).`;
-      if (lang === 'es') return `Tienes ${activeWorkers.length} trabajador(es) activo(s).`;
-      if (lang === 'ar') return `لديك ${activeWorkers.length} عامل نشط.`;
-      return `عندك ${activeWorkers.length} خدامة نشيطين.`;
-    }
+    return {
+      reply:
+        lang === 'fr'
+          ? `Confirmez pour arrêter le chrono de ${running.personName} :`
+          : lang === 'en'
+            ? `Confirm to stop ${running.personName}'s timer:`
+            : lang === 'ar'
+              ? `أكد لإيقاف مؤقت ${running.personName}:`
+              : `أكد باش نوقف الكرونو ديال ${running.personName}:`,
+      proposedAction: {
+        type: 'stop_timer',
+        label:
+          lang === 'fr'
+            ? `Arrêter le chrono : ${running.personName}`
+            : lang === 'en'
+              ? `Stop timer: ${running.personName}`
+              : lang === 'ar'
+                ? `إيقاف مؤقت ${running.personName}`
+                : `توقيف كرونو ${running.personName}`,
+        payload: { personId: running.personId, personName: running.personName },
+      },
+    };
   }
 
-  // 1) Specific workshop (or group of matching apartments/workshops) — FULL structured report
-  if (
-    matchedWorkshops.length > 0 &&
-    !STOCK_RE.test(q) &&
-    !WORKER_RE.test(q) &&
-    !DROGUERIE_RE.test(q)
-  ) {
-    const totalAgreed = matchedWorkshops.reduce((s, w) => s + w.agreedPrice, 0);
-    const totalPaid = matchedWorkshops.reduce((s, w) => s + w.paidAmount, 0);
-    const stats = matchedWorkshops.map((w) => getWorkshopProfit(w, data.expenses));
-    const totalExpenses = stats.reduce((s, pf) => s + pf.totalExpenses, 0);
-    const totalProfit = stats.reduce((s, pf) => s + pf.realProfit, 0);
-    const totalRem = stats.reduce((s, pf) => s + Math.max(0, pf.clientRemaining), 0);
-
-    const lines: string[] = [];
-    if (lang === 'dar') {
-      lines.push(
-        matchedWorkshops.length === 1
-          ? `تقرير كامل على ${matchedWorkshops[0].title}`
-          : `تقرير كامل (${matchedWorkshops.length} أوراش / شقق مطابقة)`
-      );
-    } else if (lang === 'ar') {
-      lines.push(
-        matchedWorkshops.length === 1
-          ? `تقرير شامل عن ${matchedWorkshops[0].title}`
-          : `تقرير شامل (${matchedWorkshops.length} أوراش / شقق مطابقة)`
-      );
-    } else if (lang === 'fr') {
-      lines.push(
-        matchedWorkshops.length === 1
-          ? `Rapport complet : ${matchedWorkshops[0].title}`
-          : `Rapport complet (${matchedWorkshops.length} chantiers correspondants)`
-      );
-    } else if (lang === 'es') {
-      lines.push(
-        matchedWorkshops.length === 1
-          ? `Informe completo: ${matchedWorkshops[0].title}`
-          : `Informe completo (${matchedWorkshops.length} obras)`
-      );
-    } else if (lang === 'zgh') {
-      lines.push(
-        matchedWorkshops.length === 1
-          ? `Asfukel: ${matchedWorkshops[0].title}`
-          : `Asfukel (${matchedWorkshops.length} iɣarman)`
-      );
-    } else {
-      lines.push(
-        matchedWorkshops.length === 1
-          ? `Full Report: ${matchedWorkshops[0].title}`
-          : `Full Report (${matchedWorkshops.length} matching sites)`
-      );
-    }
-
-    for (const w of matchedWorkshops) {
-      lines.push(...formatWorkshopBlock(w, data.expenses, lang, u, true));
-    }
-
-    if (lang === 'dar') {
-      lines.push(
-        `${summaryPrefix(lang)} العدد ${matchedWorkshops.length} | الثمن الكلي ${fmtNum(totalAgreed)} ${u} | المخلص ${fmtNum(totalPaid)} ${u} | المصاريف ${fmtNum(totalExpenses)} ${u} | الربح الحقيقي ${fmtNum(totalProfit)} ${u} | الباقي عند الزبناء ${fmtNum(totalRem)} ${u}.`
-      );
-    } else if (lang === 'ar') {
-      lines.push(
-        `${summaryPrefix(lang)} العدد ${matchedWorkshops.length} | الإجمالي ${fmtNum(totalAgreed)} ${u} | المدفوع ${fmtNum(totalPaid)} ${u} | المصاريف ${fmtNum(totalExpenses)} ${u} | الربح الحقيقي ${fmtNum(totalProfit)} ${u} | المتبقي لدى العملاء ${fmtNum(totalRem)} ${u}.`
-      );
-    } else if (lang === 'fr') {
-      lines.push(
-        `${summaryPrefix(lang)} ${matchedWorkshops.length} chantier(s) | Total ${fmtNum(totalAgreed)} ${u} | Payé ${fmtNum(totalPaid)} ${u} | Dépenses ${fmtNum(totalExpenses)} ${u} | Bénéfice réel ${fmtNum(totalProfit)} ${u} | Reste clients ${fmtNum(totalRem)} ${u}.`
-      );
-    } else if (lang === 'es') {
-      lines.push(
-        `${summaryPrefix(lang)} ${matchedWorkshops.length} obra(s) | Total ${fmtNum(totalAgreed)} ${u} | Pagado ${fmtNum(totalPaid)} ${u} | Gastos ${fmtNum(totalExpenses)} ${u} | Beneficio real ${fmtNum(totalProfit)} ${u} | Pendiente ${fmtNum(totalRem)} ${u}.`
-      );
-    } else {
-      lines.push(
-        `${summaryPrefix(lang)} ${matchedWorkshops.length} site(s) | Agreed ${fmtNum(totalAgreed)} ${u} | Paid ${fmtNum(totalPaid)} ${u} | Expenses ${fmtNum(totalExpenses)} ${u} | Real profit ${fmtNum(totalProfit)} ${u} | Remaining ${fmtNum(totalRem)} ${u}.`
-      );
-    }
-
-    return lines.join('\n');
+  // Start timer
+  if (/(بدا|شغل|démarre|demarre|start)/i.test(stripped) && /(كرونو|مؤقت|chrono|timer)/i.test(stripped) && matchedWorker && matchedWs) {
+    return {
+      reply:
+        lang === 'fr'
+          ? `Confirmez pour démarrer le chrono de ${matchedWorker.name} :`
+          : lang === 'en'
+            ? `Confirm to start timer for ${matchedWorker.name}:`
+            : lang === 'ar'
+              ? `أكد لبدء مؤقت ${matchedWorker.name}:`
+              : `أكد باش نبدا الكرونو لـ ${matchedWorker.name}:`,
+      proposedAction: {
+        type: 'start_timer',
+        label:
+          lang === 'fr'
+            ? `Démarrer chrono : ${matchedWorker.name} (${matchedWs.title})`
+            : lang === 'en'
+              ? `Start timer: ${matchedWorker.name} (${matchedWs.title})`
+              : lang === 'ar'
+                ? `بدء مؤقت ${matchedWorker.name} (${matchedWs.title})`
+                : `بدء كرونو ${matchedWorker.name} (${matchedWs.title})`,
+        payload: { personId: matchedWorker.id, personName: matchedWorker.name, workshopId: matchedWs.id },
+      },
+    };
   }
 
-  // 2) Specific worker full balance report
-  if (matchedWorker && (NUMBER_RE.test(q) || WORKER_RE.test(q)) && matchedWorkshops.length === 0) {
-    const st = getWorkerStats(matchedWorker, data.timeEntries, data.advances, nowMs);
-    const workerAdvs = data.advances
-      .filter((a) => a.personId === matchedWorker.id)
-      .sort((a, b) => (a.date < b.date ? -1 : 1));
-    const lines: string[] = [];
-
-    if (lang === 'dar') {
-      lines.push(`تقرير كامل على الخدام: ${matchedWorker.name}`);
-      lines.push(`• الإسم: ${matchedWorker.name}${matchedWorker.phone ? ` (${matchedWorker.phone})` : ''}`);
-      lines.push(`• المستحق من الخدمة: ${fmtNum(st.earned)} ${u}`);
-      lines.push(`• المجموع اللي خدا (تسبيقات + خلاص): ${fmtNum(st.totalPaid)} ${u}`);
-      lines.push(`• الباقي ليه: ${fmtNum(st.remaining)} ${u}`);
-      lines.push(`• عدد التسبيقات المسجلة: ${workerAdvs.length}`);
-      for (const a of workerAdvs) {
-        lines.push(`  • ${a.date} — ${fmtNum(a.amount)} ${u}${a.note ? ` (${a.note})` : ''}`);
-      }
-      lines.push(`${summaryPrefix(lang)} ${matchedWorker.name} استحق ${fmtNum(st.earned)} ${u}، خدا ${fmtNum(st.totalPaid)} ${u}، وباقي ليه ${fmtNum(st.remaining)} ${u}.`);
-    } else if (lang === 'ar') {
-      lines.push(`تقرير شامل للعامل: ${matchedWorker.name}`);
-      lines.push(`• الاسم: ${matchedWorker.name}${matchedWorker.phone ? ` (${matchedWorker.phone})` : ''}`);
-      lines.push(`• المستحق: ${fmtNum(st.earned)} ${u}`);
-      lines.push(`• المدفوع الإجمالي: ${fmtNum(st.totalPaid)} ${u}`);
-      lines.push(`• المتبقي له: ${fmtNum(st.remaining)} ${u}`);
-      lines.push(`• عدد السلف المسجلة: ${workerAdvs.length}`);
-      for (const a of workerAdvs) {
-        lines.push(`  • ${a.date} — ${fmtNum(a.amount)} ${u}${a.note ? ` (${a.note})` : ''}`);
-      }
-      lines.push(`${summaryPrefix(lang)} المستحق ${fmtNum(st.earned)} ${u}، المدفوع ${fmtNum(st.totalPaid)} ${u}، المتبقي ${fmtNum(st.remaining)} ${u}.`);
-    } else if (lang === 'fr') {
-      lines.push(`Rapport complet de l'ouvrier : ${matchedWorker.name}`);
-      lines.push(`• Nom : ${matchedWorker.name}${matchedWorker.phone ? ` (${matchedWorker.phone})` : ''}`);
-      lines.push(`• Gagné : ${fmtNum(st.earned)} ${u}`);
-      lines.push(`• Payé total : ${fmtNum(st.totalPaid)} ${u}`);
-      lines.push(`• Reste à payer : ${fmtNum(st.remaining)} ${u}`);
-      lines.push(`• Nombre d'avances : ${workerAdvs.length}`);
-      for (const a of workerAdvs) {
-        lines.push(`  • ${a.date} — ${fmtNum(a.amount)} ${u}${a.note ? ` (${a.note})` : ''}`);
-      }
-      lines.push(`${summaryPrefix(lang)} Gagné ${fmtNum(st.earned)} ${u}, payé ${fmtNum(st.totalPaid)} ${u}, reste à payer ${fmtNum(st.remaining)} ${u}.`);
-    } else {
-      lines.push(`Full Worker Report: ${matchedWorker.name}`);
-      lines.push(`• Name: ${matchedWorker.name}${matchedWorker.phone ? ` (${matchedWorker.phone})` : ''}`);
-      lines.push(`• Earned: ${fmtNum(st.earned)} ${u}`);
-      lines.push(`• Total paid: ${fmtNum(st.totalPaid)} ${u}`);
-      lines.push(`• Remaining owed: ${fmtNum(st.remaining)} ${u}`);
-      lines.push(`• Recorded advances: ${workerAdvs.length}`);
-      for (const a of workerAdvs) {
-        lines.push(`  • ${a.date} — ${fmtNum(a.amount)} ${u}${a.note ? ` (${a.note})` : ''}`);
-      }
-      lines.push(`${summaryPrefix(lang)} Earned ${fmtNum(st.earned)} ${u}, paid ${fmtNum(st.totalPaid)} ${u}, remaining ${fmtNum(st.remaining)} ${u}.`);
-    }
-    return lines.join('\n');
+  // Add advance to worker
+  if (amount > 0 && /(سلف|تسبيق|عطيت|عطي|avance|advance)/i.test(stripped) && matchedWorker) {
+    return {
+      reply:
+        lang === 'fr'
+          ? `Confirmez cette avance de ${fmtNum(amount)} ${u} pour ${matchedWorker.name} :`
+          : lang === 'en'
+            ? `Confirm this advance of ${fmtNum(amount)} ${u} for ${matchedWorker.name}:`
+            : lang === 'ar'
+              ? `أكد تسجيل سلف ${fmtNum(amount)} ${u} للعامل ${matchedWorker.name}:`
+              : `أكد باش نسجل سلف ${fmtNum(amount)} ${u} لـ ${matchedWorker.name}:`,
+      proposedAction: {
+        type: 'add_advance',
+        label: `${matchedWorker.name} — ${fmtNum(amount)} ${u}`,
+        payload: {
+          personType: 'worker',
+          personId: matchedWorker.id,
+          personName: matchedWorker.name,
+          workshopId: matchedWs?.id,
+          amount,
+          note: rawQuestion.trim().slice(0, 100),
+        },
+      },
+    };
   }
 
-  // If question mentions an unknown workshop/report keyword (like "ورش جابر" not in seedData),
-  // let Gemini explain honestly and list ALL active workshops using buildSelectiveContext!
-  const domainHits = [
-    NUMBER_RE.test(q) && !STOCK_RE.test(q) && !WORKER_RE.test(q) && !DROGUERIE_RE.test(q),
-    STOCK_RE.test(q),
-    WORKER_RE.test(q),
-    DROGUERIE_RE.test(q),
-    TIMER_RE.test(q),
-  ].filter(Boolean).length;
-  if (domainHits > 1) return null;
-
-  // If question asks about a specific named workshop that wasn't found locally, delegate to Gemini
-  const hasUnmatchedNameTokens =
-    /(ورشة|ورش|تقرير|rapport|report|informe)/i.test(q) &&
-    q
-      .split(/\s+/)
-      .some((tok) => tok.length >= 3 && !QUERY_STOP_WORDS.has(tok) && !/^\d+$/.test(tok));
-  if (hasUnmatchedNameTokens && matchedWorkshops.length === 0 && !STOCK_RE.test(q) && !WORKER_RE.test(q) && !DROGUERIE_RE.test(q)) {
-    return null;
-  }
-
-  // 3) Full stock report
-  if (STOCK_RE.test(q)) {
-    const lowItems = data.stockItems.filter((s) => s.quantity <= s.minThreshold);
-    const askOnlyLow = /(قربات|قرب|تسالي|ناقص|سالات|faible|manque|low|bajo)/i.test(q);
-    const list = askOnlyLow ? lowItems : data.stockItems;
-    const lines: string[] = [];
-
-    if (lang === 'dar') {
-      lines.push(askOnlyLow ? 'تقرير السلعة اللي قربات تسالي' : 'تقرير المخزون الكامل');
-      if (list.length === 0) {
-        lines.push('• السلعة كاملة مزيانة، ما كاين حتى منتج قرب يسالي.');
-      } else {
-        for (const s of list) {
-          const st = s.quantity <= s.minThreshold ? 'قرب يسالي' : 'متوفر';
-          lines.push(`• ${s.name}: الكمية ${s.quantity} ${s.unit} | الحد الأدنى ${s.minThreshold} | الثمن ${fmtNum(s.unitPrice)} ${u} | الحالة: ${st}`);
-        }
-      }
-      lines.push(`${summaryPrefix(lang)} العدد الإجمالي ${data.stockItems.length} منتج، ومنهم ${lowItems.length} قربو يساليو.`);
-    } else if (lang === 'ar') {
-      lines.push(askOnlyLow ? 'تقرير المواد القريبة من النفاد' : 'تقرير المخزون الكامل');
-      if (list.length === 0) {
-        lines.push('• المخزون جيد حالياً، لا توجد مواد قاربت على النفاد.');
-      } else {
-        for (const s of list) {
-          const st = s.quantity <= s.minThreshold ? 'قارب على النفاد' : 'متوفر';
-          lines.push(`• ${s.name}: الكمية ${s.quantity} ${s.unit} | الحد الأدنى ${s.minThreshold} | السعر ${fmtNum(s.unitPrice)} ${u} | الحالة: ${st}`);
-        }
-      }
-      lines.push(`${summaryPrefix(lang)} إجمالي المنتجات ${data.stockItems.length}، ومنخفضة المخزون ${lowItems.length}.`);
-    } else if (lang === 'fr') {
-      lines.push(askOnlyLow ? 'Rapport des produits en stock faible' : 'Rapport complet du stock');
-      if (list.length === 0) {
-        lines.push('• Tout le stock est à niveau, aucun produit faible.');
-      } else {
-        for (const s of list) {
-          const st = s.quantity <= s.minThreshold ? 'Stock faible' : 'Disponible';
-          lines.push(`• ${s.name} : Quantité ${s.quantity} ${s.unit} | Seuil ${s.minThreshold} | Prix ${fmtNum(s.unitPrice)} ${u} | Statut : ${st}`);
-        }
-      }
-      lines.push(`${summaryPrefix(lang)} ${data.stockItems.length} article(s) au total, ${lowItems.length} en stock faible.`);
-    } else {
-      lines.push(askOnlyLow ? 'Low Stock Report' : 'Full Inventory Report');
-      if (list.length === 0) {
-        lines.push('• All stock levels are healthy; nothing is low.');
-      } else {
-        for (const s of list) {
-          const st = s.quantity <= s.minThreshold ? 'Low' : 'In stock';
-          lines.push(`• ${s.name}: Qty ${s.quantity} ${s.unit} | Min ${s.minThreshold} | Price ${fmtNum(s.unitPrice)} ${u} | Status: ${st}`);
-        }
-      }
-      lines.push(`${summaryPrefix(lang)} ${data.stockItems.length} total item(s), ${lowItems.length} low in stock.`);
-    }
-    return lines.join('\n');
-  }
-
-  // 4) Full workers balance report
-  if (WORKER_RE.test(q) && (NUMBER_RE.test(q) || /شكون|من|who|qui|quién|تقرير|كامل/i.test(q))) {
-    const rows = activeWorkers.map((w) => ({
-      w,
-      st: getWorkerStats(w, data.timeEntries, data.advances, nowMs),
-    }));
-    const totalEarned = rows.reduce((s, x) => s + x.st.earned, 0);
-    const totalPaid = rows.reduce((s, x) => s + x.st.totalPaid, 0);
-    const totalOwed = rows.reduce((s, x) => s + Math.max(0, x.st.remaining), 0);
-    const lines: string[] = [];
-
-    if (lang === 'dar') {
-      lines.push('تقرير الخدامة والحسابات ديالهم');
-      for (const x of rows) {
-        const st = x.st.remaining > 0 ? 'باقي ليه الخلاص' : 'خالص';
-        lines.push(`• ${x.w.name}: استحق ${fmtNum(x.st.earned)} ${u} | خدا ${fmtNum(x.st.totalPaid)} ${u} | الباقي ${fmtNum(x.st.remaining)} ${u} | الحالة: ${st}`);
-      }
-      lines.push(`${summaryPrefix(lang)} عدد الخدامة ${rows.length} | مجموع المستحق ${fmtNum(totalEarned)} ${u} | اللي تخلص ${fmtNum(totalPaid)} ${u} | الباقي للخدامة ${fmtNum(totalOwed)} ${u}.`);
-    } else if (lang === 'ar') {
-      lines.push('تقرير العمال والمستحقات الكامل');
-      for (const x of rows) {
-        const st = x.st.remaining > 0 ? 'متبقٍ له' : 'مستوفى';
-        lines.push(`• ${x.w.name}: المستحق ${fmtNum(x.st.earned)} ${u} | المدفوع ${fmtNum(x.st.totalPaid)} ${u} | المتبقي ${fmtNum(x.st.remaining)} ${u} | الحالة: ${st}`);
-      }
-      lines.push(`${summaryPrefix(lang)} عدد العمال ${rows.length} | إجمالي المستحق ${fmtNum(totalEarned)} ${u} | المدفوع ${fmtNum(totalPaid)} ${u} | المتبقي ${fmtNum(totalOwed)} ${u}.`);
-    } else if (lang === 'fr') {
-      lines.push('Rapport complet des ouvriers');
-      for (const x of rows) {
-        const st = x.st.remaining > 0 ? 'Reste dû' : 'Réglé';
-        lines.push(`• ${x.w.name} : Gagné ${fmtNum(x.st.earned)} ${u} | Payé ${fmtNum(x.st.totalPaid)} ${u} | Reste ${fmtNum(x.st.remaining)} ${u} | Statut : ${st}`);
-      }
-      lines.push(`${summaryPrefix(lang)} ${rows.length} ouvrier(s) | Gagné ${fmtNum(totalEarned)} ${u} | Payé ${fmtNum(totalPaid)} ${u} | Total dû ${fmtNum(totalOwed)} ${u}.`);
-    } else {
-      lines.push('Full Workers Report');
-      for (const x of rows) {
-        const st = x.st.remaining > 0 ? 'Owed' : 'Paid';
-        lines.push(`• ${x.w.name}: Earned ${fmtNum(x.st.earned)} ${u} | Paid ${fmtNum(x.st.totalPaid)} ${u} | Remaining ${fmtNum(x.st.remaining)} ${u} | Status: ${st}`);
-      }
-      lines.push(`${summaryPrefix(lang)} ${rows.length} worker(s) | Earned ${fmtNum(totalEarned)} ${u} | Paid ${fmtNum(totalPaid)} ${u} | Total owed ${fmtNum(totalOwed)} ${u}.`);
-    }
-    return lines.join('\n');
-  }
-
-  // 5) Full droguerie / supplier debts report
-  if (DROGUERIE_RE.test(q)) {
-    const rows = data.drogueries.map((d) => ({
-      d,
-      bal: getDroguerieBalance(d, data.stockPurchases, data.drogueriePayments),
-    }));
-    const totalDebt = rows.reduce((s, x) => s + Math.max(0, x.bal.balance), 0);
-    const lines: string[] = [];
-
-    if (lang === 'dar') {
-      lines.push('تقرير حسابات الدروكريات والكريدي');
-      for (const x of rows) {
-        const st = x.bal.balance > 0 ? 'عليك كريدي' : 'خالص';
-        lines.push(`• ${x.d.name}: شريتي ${fmtNum(x.bal.totalPurchased)} ${u} | خلصتي ${fmtNum(x.bal.totalPaid)} ${u} | الباقي ${fmtNum(x.bal.balance)} ${u} | الحالة: ${st}`);
-      }
-      lines.push(`${summaryPrefix(lang)} عدد الدروكريات ${rows.length} | مجموع الكريدي اللي عليك ${fmtNum(totalDebt)} ${u}.`);
-    } else if (lang === 'ar') {
-      lines.push('تقرير حسابات الموردين والديون');
-      for (const x of rows) {
-        const st = x.bal.balance > 0 ? 'مدين' : 'خالص';
-        lines.push(`• ${x.d.name}: المشتريات ${fmtNum(x.bal.totalPurchased)} ${u} | المدفوع ${fmtNum(x.bal.totalPaid)} ${u} | المتبقي ${fmtNum(x.bal.balance)} ${u} | الحالة: ${st}`);
-      }
-      lines.push(`${summaryPrefix(lang)} عدد الموردين ${rows.length} | إجمالي الديون ${fmtNum(totalDebt)} ${u}.`);
-    } else if (lang === 'fr') {
-      lines.push('Rapport complet des fournisseurs');
-      for (const x of rows) {
-        const st = x.bal.balance > 0 ? 'Dette en cours' : 'Réglé';
-        lines.push(`• ${x.d.name} : Achats ${fmtNum(x.bal.totalPurchased)} ${u} | Payé ${fmtNum(x.bal.totalPaid)} ${u} | Solde ${fmtNum(x.bal.balance)} ${u} | Statut : ${st}`);
-      }
-      lines.push(`${summaryPrefix(lang)} ${rows.length} fournisseur(s) | Total dettes ${fmtNum(totalDebt)} ${u}.`);
-    } else {
-      lines.push('Full Suppliers Report');
-      for (const x of rows) {
-        const st = x.bal.balance > 0 ? 'Balance owed' : 'Settled';
-        lines.push(`• ${x.d.name}: Bought ${fmtNum(x.bal.totalPurchased)} ${u} | Paid ${fmtNum(x.bal.totalPaid)} ${u} | Balance ${fmtNum(x.bal.balance)} ${u} | Status: ${st}`);
-      }
-      lines.push(`${summaryPrefix(lang)} ${rows.length} supplier(s) | Total debt ${fmtNum(totalDebt)} ${u}.`);
-    }
-    return lines.join('\n');
-  }
-
-  // 6) Active timers report
-  if (TIMER_RE.test(q)) {
-    const running = data.timeEntries.filter((te) => te.status !== 'stopped');
-    const lines: string[] = [];
-    if (lang === 'dar') {
-      lines.push('حالة المؤقتات (الكرونو) الحالية');
-      if (running.length === 0) {
-        lines.push('• ما كاين حتى كرونو خدام دابا.');
-      } else {
-        for (const r of running) {
-          lines.push(`• ${r.personName} — الورشة: ${wsTitleById.get(r.workshopId) || '-'} | الحالة: ${r.status === 'running' ? 'خدام' : 'متوقف مؤقتاً'}`);
-        }
-      }
-      lines.push(`${summaryPrefix(lang)} عدد المؤقتات النشيطة: ${running.length}.`);
-    } else if (lang === 'fr') {
-      lines.push('État des chronos actifs');
-      if (running.length === 0) {
-        lines.push('• Aucun chrono actif en ce moment.');
-      } else {
-        for (const r of running) {
-          lines.push(`• ${r.personName} — Chantier : ${wsTitleById.get(r.workshopId) || '-'} | Statut : ${r.status === 'running' ? 'En cours' : 'En pause'}`);
-        }
-      }
-      lines.push(`${summaryPrefix(lang)} ${running.length} chrono(s) actif(s).`);
-    } else {
-      lines.push('Active Timers Status');
-      if (running.length === 0) {
-        lines.push('• No timers are currently running.');
-      } else {
-        for (const r of running) {
-          lines.push(`• ${r.personName} — Site: ${wsTitleById.get(r.workshopId) || '-'} | Status: ${r.status}`);
-        }
-      }
-      lines.push(`${summaryPrefix(lang)} ${running.length} active timer(s).`);
-    }
-    return lines.join('\n');
-  }
-
-  // 7) Complete Profit / Expenses / Income / Clients Remaining / Best Workshop report
-  const askProfit =
-    /(ربح|ربحت|ارباح|أرباح|صافي|gagné|gagne|gagnée|gagnee|gagner|bénéfice|benefice|profit|earned|earn|made|gané|ganado|beneficio|rbiḥeɣ)/i.test(
-      q
-    );
-  const askExpenses =
-    /(مصاريف|مصروف|صرفت|مصرف|dépense|depense|dépensé|expense|expenses|spent|spend|gasto|gastos|amesruf|imesrufen)/i.test(
-      q
-    );
-  const askIncome =
-    /(مدخول|دخلت|دخل|خلصوني|مخلص|revenu|revenus|chiffre|income|revenue|paid\s+in)/i.test(q);
-  const askClientRem =
-    /(باقي\s+عند\s+الزبناء|باقي\s+عند\s+الزبون|الباقي\s+عند\s+الزبناء|شحال\s+باقي\s+عند|reste\s+client|clients?\s+owe|client\s+remaining|pendiente\s+cliente)/i.test(
-      q
-    );
-  const askBest =
-    /(أحسن\s+ورشة|أفضل\s+ورشة|أكثر\s+ورشة|meilleur\s+chantier|best\s+site|best\s+workshop|mejor\s+obra)/i.test(
-      q
-    );
-
-  if (askProfit || askExpenses || askIncome || askClientRem || askBest) {
-    const isFullReport =
-      /(تقرير|كامل|مفصل|شامل|كاع|جميع|تفاصيل|لائحة|قائمة|كل\s+ورشة|كل\s+مصروف|rapport|complet|détails|details|detail|liste|full\s+report|breakdown|informe|completo|detalles)/i.test(
-        q
-      );
-
-    const monthIncome = activeWorkshops.reduce((s, w) => s + w.paidAmount, 0);
-    const monthExpenses = activeExpenses.reduce((s, e) => s + e.amount, 0);
-    const netProfit = monthIncome - monthExpenses;
-    const totalAgreed = activeWorkshops.reduce((s, w) => s + w.agreedPrice, 0);
-    const clientsOwe = activeWorkshops.reduce(
-      (s, w) => s + Math.max(0, w.agreedPrice - w.paidAmount),
-      0
-    );
-    const totalExpectedProfit = activeWorkshops.reduce(
-      (s, w) => s + getWorkshopProfit(w, activeExpenses).realProfit,
-      0
-    );
-
-    const ranked = activeWorkshops
-      .map((w) => ({ w, pf: getWorkshopProfit(w, activeExpenses) }))
-      .sort((a, b) => b.pf.realProfit - a.pf.realProfit);
-    const best = ranked[0];
-
-    const lines: string[] = [];
-
-    // Focused exact-scope answers (no unrequested dumps) when user didn't ask for a full report
-    if (!isFullReport) {
-      // A) Pure expenses question
-      if (askExpenses && !askProfit && !askIncome && !askClientRem && !askBest) {
-        const byCat = new Map<string, number>();
-        for (const e of activeExpenses) {
-          byCat.set(e.category, (byCat.get(e.category) || 0) + e.amount);
-        }
-        const topCats = [...byCat.entries()].sort((a, b) => b[1] - a[1]);
-
-        if (lang === 'dar') {
-          lines.push('مجموع المصاريف');
-          lines.push(`• مجموع المصاريف: ${fmtNum(monthExpenses)} ${u}`);
-          lines.push(`• عدد العمليات: ${activeExpenses.length}`);
-          for (const [cat, amt] of topCats) {
-            lines.push(`• ${cat}: ${fmtNum(amt)} ${u}`);
-          }
-        } else if (lang === 'ar') {
-          lines.push('إجمالي المصاريف');
-          lines.push(`• إجمالي المصاريف: ${fmtNum(monthExpenses)} ${u}`);
-          lines.push(`• عدد العمليات: ${activeExpenses.length}`);
-          for (const [cat, amt] of topCats) {
-            lines.push(`• ${cat}: ${fmtNum(amt)} ${u}`);
-          }
-        } else if (lang === 'fr') {
-          lines.push('Total des dépenses');
-          lines.push(`• Total des dépenses : ${fmtNum(monthExpenses)} ${u}`);
-          lines.push(`• Nombre d'opérations : ${activeExpenses.length}`);
-          for (const [cat, amt] of topCats) {
-            lines.push(`• ${cat} : ${fmtNum(amt)} ${u}`);
-          }
-        } else if (lang === 'es') {
-          lines.push('Total de gastos');
-          lines.push(`• Total de gastos: ${fmtNum(monthExpenses)} ${u}`);
-          lines.push(`• Operaciones: ${activeExpenses.length}`);
-          for (const [cat, amt] of topCats) {
-            lines.push(`• ${cat}: ${fmtNum(amt)} ${u}`);
-          }
-        } else {
-          lines.push('Total Expenses');
-          lines.push(`• Total expenses: ${fmtNum(monthExpenses)} ${u}`);
-          lines.push(`• Transactions: ${activeExpenses.length}`);
-          for (const [cat, amt] of topCats) {
-            lines.push(`• ${cat}: ${fmtNum(amt)} ${u}`);
-          }
-        }
-        return lines.join('\n');
-      }
-
-      // B) Pure income question
-      if (askIncome && !askProfit && !askExpenses && !askClientRem && !askBest) {
-        if (lang === 'dar') {
-          lines.push('المدخول المخلص');
-          lines.push(`• المدخول المخلص: ${fmtNum(monthIncome)} ${u}`);
-          lines.push(`• عدد الأوراش النشيطة: ${activeWorkshops.length}`);
-        } else if (lang === 'ar') {
-          lines.push('الدخل المحصل');
-          lines.push(`• الدخل المحصل: ${fmtNum(monthIncome)} ${u}`);
-          lines.push(`• عدد الأوراش النشطة: ${activeWorkshops.length}`);
-        } else if (lang === 'fr') {
-          lines.push('Revenus encaissés');
-          lines.push(`• Revenus encaissés : ${fmtNum(monthIncome)} ${u}`);
-          lines.push(`• Chantiers actifs : ${activeWorkshops.length}`);
-        } else if (lang === 'es') {
-          lines.push('Ingresos cobrados');
-          lines.push(`• Ingresos cobrados: ${fmtNum(monthIncome)} ${u}`);
-          lines.push(`• Obras activas: ${activeWorkshops.length}`);
-        } else {
-          lines.push('Collected Income');
-          lines.push(`• Collected income: ${fmtNum(monthIncome)} ${u}`);
-          lines.push(`• Active sites: ${activeWorkshops.length}`);
-        }
-        return lines.join('\n');
-      }
-
-      // C) Pure clients-remaining question
-      if (askClientRem && !askProfit && !askExpenses && !askIncome && !askBest) {
-        const owing = ranked.filter((r) => r.pf.clientRemaining > 0);
-        if (lang === 'dar') {
-          lines.push('الباقي عند الزبناء');
-          lines.push(`• المجموع الباقي: ${fmtNum(clientsOwe)} ${u}`);
-          for (const r of owing) {
-            lines.push(`• ${r.w.title}: ${fmtNum(r.pf.clientRemaining)} ${u}`);
-          }
-          if (owing.length === 0) lines.push('• ما باقي والو عند الزبناء.');
-        } else if (lang === 'ar') {
-          lines.push('المتبقي لدى العملاء');
-          lines.push(`• الإجمالي المتبقي: ${fmtNum(clientsOwe)} ${u}`);
-          for (const r of owing) {
-            lines.push(`• ${r.w.title}: ${fmtNum(r.pf.clientRemaining)} ${u}`);
-          }
-          if (owing.length === 0) lines.push('• لا توجد مبالغ متبقية لدى العملاء.');
-        } else if (lang === 'fr') {
-          lines.push('Reste chez les clients');
-          lines.push(`• Total restant : ${fmtNum(clientsOwe)} ${u}`);
-          for (const r of owing) {
-            lines.push(`• ${r.w.title} : ${fmtNum(r.pf.clientRemaining)} ${u}`);
-          }
-          if (owing.length === 0) lines.push('• Aucun solde restant chez les clients.');
-        } else if (lang === 'es') {
-          lines.push('Pendiente de clientes');
-          lines.push(`• Total pendiente: ${fmtNum(clientsOwe)} ${u}`);
-          for (const r of owing) {
-            lines.push(`• ${r.w.title}: ${fmtNum(r.pf.clientRemaining)} ${u}`);
-          }
-          if (owing.length === 0) lines.push('• No hay saldos pendientes.');
-        } else {
-          lines.push('Owed by Clients');
-          lines.push(`• Total owed: ${fmtNum(clientsOwe)} ${u}`);
-          for (const r of owing) {
-            lines.push(`• ${r.w.title}: ${fmtNum(r.pf.clientRemaining)} ${u}`);
-          }
-          if (owing.length === 0) lines.push('• No outstanding client balances.');
-        }
-        return lines.join('\n');
-      }
-
-      // D) Pure best-workshop question
-      if (askBest && !askProfit && !askExpenses && !askIncome && !askClientRem) {
-        if (!best) {
-          if (lang === 'dar') return 'ما كاينة حتى ورشة نشيطة دابا.';
-          if (lang === 'ar') return 'لا توجد أي ورشة نشطة حالياً.';
-          if (lang === 'fr') return 'Aucun chantier actif pour le moment.';
-          if (lang === 'es') return 'No hay obras activas por el momento.';
-          return 'There are no active workshops right now.';
-        }
-        if (lang === 'dar') {
-          lines.push('أحسن ورشة');
-          lines.push(`• الورشة: ${best.w.title} (${statusLabel(best.w.status, lang)})`);
-          lines.push(`• الربح المتوقع: ${fmtNum(best.pf.realProfit)} ${u}`);
-          lines.push(`• الثمن المتفق عليه: ${fmtNum(best.w.agreedPrice)} ${u}`);
-          lines.push(`• المصاريف: ${fmtNum(best.pf.totalExpenses)} ${u}`);
-        } else if (lang === 'ar') {
-          lines.push('أفضل ورشة');
-          lines.push(`• الورشة: ${best.w.title} (${statusLabel(best.w.status, lang)})`);
-          lines.push(`• الربح المتوقع: ${fmtNum(best.pf.realProfit)} ${u}`);
-          lines.push(`• السعر المتفق عليه: ${fmtNum(best.w.agreedPrice)} ${u}`);
-          lines.push(`• المصاريف: ${fmtNum(best.pf.totalExpenses)} ${u}`);
-        } else if (lang === 'fr') {
-          lines.push('Meilleur chantier');
-          lines.push(`• Chantier : ${best.w.title} (${statusLabel(best.w.status, lang)})`);
-          lines.push(`• Bénéfice estimé : ${fmtNum(best.pf.realProfit)} ${u}`);
-          lines.push(`• Prix convenu : ${fmtNum(best.w.agreedPrice)} ${u}`);
-          lines.push(`• Dépenses : ${fmtNum(best.pf.totalExpenses)} ${u}`);
-        } else if (lang === 'es') {
-          lines.push('Mejor obra');
-          lines.push(`• Obra: ${best.w.title} (${statusLabel(best.w.status, lang)})`);
-          lines.push(`• Beneficio estimado: ${fmtNum(best.pf.realProfit)} ${u}`);
-          lines.push(`• Precio acordado: ${fmtNum(best.w.agreedPrice)} ${u}`);
-          lines.push(`• Gastos: ${fmtNum(best.pf.totalExpenses)} ${u}`);
-        } else {
-          lines.push('Best Workshop');
-          lines.push(`• Site: ${best.w.title} (${statusLabel(best.w.status, lang)})`);
-          lines.push(`• Estimated profit: ${fmtNum(best.pf.realProfit)} ${u}`);
-          lines.push(`• Agreed price: ${fmtNum(best.w.agreedPrice)} ${u}`);
-          lines.push(`• Expenses: ${fmtNum(best.pf.totalExpenses)} ${u}`);
-        }
-        return lines.join('\n');
-      }
-
-      // E) Focused profit question (exact match to DashboardView formulas, crisp & organized)
-      const mentionsMonth =
-        /(هاد\s+الشهر|هذا\s+الشهر|الشهر|ce\s+mois|mois|this\s+month|month|este\s+mes|mes|ayyur)/i.test(q);
-      if (lang === 'dar') {
-        lines.push(mentionsMonth ? 'الربح الصافي هاد الشهر' : 'الربح الصافي');
-        lines.push(`• الربح الصافي: ${fmtNum(netProfit)} ${u}`);
-        lines.push(`• المدخول المخلص: ${fmtNum(monthIncome)} ${u}`);
-        lines.push(`• مجموع المصاريف: ${fmtNum(monthExpenses)} ${u}`);
-        if (askClientRem) lines.push(`• الباقي عند الزبناء: ${fmtNum(clientsOwe)} ${u}`);
-        if (askBest && best) lines.push(`• أحسن ورشة: ${best.w.title} (${fmtNum(best.pf.realProfit)} ${u})`);
-        lines.push(`• عدد الأوراش النشيطة: ${activeWorkshops.length}`);
-      } else if (lang === 'ar') {
-        lines.push(mentionsMonth ? 'صافي الربح هذا الشهر' : 'صافي الربح');
-        lines.push(`• صافي الربح: ${fmtNum(netProfit)} ${u}`);
-        lines.push(`• الدخل المحصل: ${fmtNum(monthIncome)} ${u}`);
-        lines.push(`• إجمالي المصاريف: ${fmtNum(monthExpenses)} ${u}`);
-        if (askClientRem) lines.push(`• المتبقي لدى العملاء: ${fmtNum(clientsOwe)} ${u}`);
-        if (askBest && best) lines.push(`• أفضل ورشة: ${best.w.title} (${fmtNum(best.pf.realProfit)} ${u})`);
-        lines.push(`• عدد الأوراش النشطة: ${activeWorkshops.length}`);
-      } else if (lang === 'fr') {
-        lines.push(mentionsMonth ? 'Bénéfice net ce mois-ci' : 'Bénéfice net');
-        lines.push(`• Bénéfice net : ${fmtNum(netProfit)} ${u}`);
-        lines.push(`• Revenus encaissés : ${fmtNum(monthIncome)} ${u}`);
-        lines.push(`• Total des dépenses : ${fmtNum(monthExpenses)} ${u}`);
-        if (askClientRem) lines.push(`• Reste chez les clients : ${fmtNum(clientsOwe)} ${u}`);
-        if (askBest && best) lines.push(`• Meilleur chantier : ${best.w.title} (${fmtNum(best.pf.realProfit)} ${u})`);
-        lines.push(`• Chantiers actifs : ${activeWorkshops.length}`);
-      } else if (lang === 'es') {
-        lines.push(mentionsMonth ? 'Beneficio neto este mes' : 'Beneficio neto');
-        lines.push(`• Beneficio neto: ${fmtNum(netProfit)} ${u}`);
-        lines.push(`• Ingresos cobrados: ${fmtNum(monthIncome)} ${u}`);
-        lines.push(`• Total de gastos: ${fmtNum(monthExpenses)} ${u}`);
-        if (askClientRem) lines.push(`• Pendiente de clientes: ${fmtNum(clientsOwe)} ${u}`);
-        if (askBest && best) lines.push(`• Mejor obra: ${best.w.title} (${fmtNum(best.pf.realProfit)} ${u})`);
-        lines.push(`• Obras activas: ${activeWorkshops.length}`);
-      } else {
-        lines.push(mentionsMonth ? 'Net Profit This Month' : 'Net Profit');
-        lines.push(`• Net profit: ${fmtNum(netProfit)} ${u}`);
-        lines.push(`• Collected income: ${fmtNum(monthIncome)} ${u}`);
-        lines.push(`• Total expenses: ${fmtNum(monthExpenses)} ${u}`);
-        if (askClientRem) lines.push(`• Owed by clients: ${fmtNum(clientsOwe)} ${u}`);
-        if (askBest && best) lines.push(`• Best workshop: ${best.w.title} (${fmtNum(best.pf.realProfit)} ${u})`);
-        lines.push(`• Active sites: ${activeWorkshops.length}`);
-      }
-      return lines.join('\n');
-    }
-
-    // Full expenses report when explicitly requested
-    if (askExpenses && !askProfit && !askIncome && !askClientRem && !askBest) {
-      const sortedExp = [...activeExpenses].sort((a, b) => (a.date < b.date ? -1 : 1));
-      if (lang === 'dar') {
-        lines.push('تقرير المصاريف الكامل');
-        for (const e of sortedExp) {
-          lines.push(`• ${e.date} — ${wsTitleById.get(e.workshopId) || '-'} | ${e.category}: ${fmtNum(e.amount)} ${u}${e.note ? ` (${e.note})` : ''}`);
-        }
-        lines.push(`${summaryPrefix(lang)} عدد المصاريف ${sortedExp.length} عملية، والمجموع الكلي هو ${fmtNum(monthExpenses)} ${u}.`);
-      } else if (lang === 'ar') {
-        lines.push('تقرير المصاريف الكامل');
-        for (const e of sortedExp) {
-          lines.push(`• ${e.date} — ${wsTitleById.get(e.workshopId) || '-'} | ${e.category}: ${fmtNum(e.amount)} ${u}${e.note ? ` (${e.note})` : ''}`);
-        }
-        lines.push(`${summaryPrefix(lang)} إجمالي العمليات ${sortedExp.length} والمبلغ الكلي ${fmtNum(monthExpenses)} ${u}.`);
-      } else if (lang === 'fr') {
-        lines.push('Rapport complet des dépenses');
-        for (const e of sortedExp) {
-          lines.push(`• ${e.date} — ${wsTitleById.get(e.workshopId) || '-'} | ${e.category} : ${fmtNum(e.amount)} ${u}${e.note ? ` (${e.note})` : ''}`);
-        }
-        lines.push(`${summaryPrefix(lang)} ${sortedExp.length} dépense(s) pour un total de ${fmtNum(monthExpenses)} ${u}.`);
-      } else if (lang === 'es') {
-        lines.push('Informe completo de gastos');
-        for (const e of sortedExp) {
-          lines.push(`• ${e.date} — ${wsTitleById.get(e.workshopId) || '-'} | ${e.category}: ${fmtNum(e.amount)} ${u}${e.note ? ` (${e.note})` : ''}`);
-        }
-        lines.push(`${summaryPrefix(lang)} ${sortedExp.length} gasto(s) por un total de ${fmtNum(monthExpenses)} ${u}.`);
-      } else {
-        lines.push('Full Expenses Report');
-        for (const e of sortedExp) {
-          lines.push(`• ${e.date} — ${wsTitleById.get(e.workshopId) || '-'} | ${e.category}: ${fmtNum(e.amount)} ${u}${e.note ? ` (${e.note})` : ''}`);
-        }
-        lines.push(`${summaryPrefix(lang)} ${sortedExp.length} expense(s) totaling ${fmtNum(monthExpenses)} ${u}.`);
-      }
-      return lines.join('\n');
-    }
-
-    // Complete financial & workshops breakdown (when user explicitly asks for full report/details)
-    if (lang === 'dar') {
-      lines.push(askBest && !askProfit ? 'تقرير أحسن ورشة مقارنة بالأوراش الأخرى' : 'تقرير الأرباح والأوراش الكامل');
-      lines.push(`• الربح الصافي (المخلص ناقص المصاريف): ${fmtNum(netProfit)} ${u}`);
-      lines.push(`• المدخول المخلص: ${fmtNum(monthIncome)} ${u}`);
-      lines.push(`• مجموع المصاريف (${activeExpenses.length} عملية): ${fmtNum(monthExpenses)} ${u}`);
-      lines.push(`• الباقي عند الزبناء: ${fmtNum(clientsOwe)} ${u}`);
-      lines.push(`• مجموع الأثمنة المتفق عليها (${activeWorkshops.length} أوراش): ${fmtNum(totalAgreed)} ${u}`);
-      lines.push(`• تفاصيل كل ورشة:`);
-      for (const r of ranked) {
-        lines.push(`  • ${r.w.title} (${statusLabel(r.w.status, lang)}) — من ${r.w.startDate} حتى ${r.w.endDate} | الثمن ${fmtNum(r.w.agreedPrice)} ${u} | المخلص ${fmtNum(r.w.paidAmount)} ${u} | المصاريف ${fmtNum(r.pf.totalExpenses)} ${u} | الربح ${fmtNum(r.pf.realProfit)} ${u} | الباقي ${fmtNum(Math.max(0, r.pf.clientRemaining))} ${u}`);
-      }
-      lines.push(
-        `${summaryPrefix(lang)} الربح الصافي دابا هو ${fmtNum(netProfit)} ${u}${best ? `، وأحسن ورشة هي ${best.w.title} بربح ${fmtNum(best.pf.realProfit)} ${u}` : ''}، والربح الكامل المتوقع إلى تخلص كاع الباقي هو ${fmtNum(totalExpectedProfit)} ${u}.`
-      );
-    } else if (lang === 'ar') {
-      lines.push(askBest && !askProfit ? 'تقرير أفضل ورشة ومقارنة الأوراش' : 'تقرير الأرباح والأوراش الشامل');
-      lines.push(`• صافي الربح (المحصل ناقص المصاريف): ${fmtNum(netProfit)} ${u}`);
-      lines.push(`• الدخل المحصل: ${fmtNum(monthIncome)} ${u}`);
-      lines.push(`• إجمالي المصاريف (${activeExpenses.length} عملية): ${fmtNum(monthExpenses)} ${u}`);
-      lines.push(`• المتبقي لدى العملاء: ${fmtNum(clientsOwe)} ${u}`);
-      lines.push(`• إجمالي الأسعار المتفق عليها (${activeWorkshops.length} أوراش): ${fmtNum(totalAgreed)} ${u}`);
-      lines.push(`• تفاصيل كل ورشة:`);
-      for (const r of ranked) {
-        lines.push(`  • ${r.w.title} (${statusLabel(r.w.status, lang)}) — من ${r.w.startDate} إلى ${r.w.endDate} | السعر ${fmtNum(r.w.agreedPrice)} ${u} | المدفوع ${fmtNum(r.w.paidAmount)} ${u} | المصاريف ${fmtNum(r.pf.totalExpenses)} ${u} | الربح ${fmtNum(r.pf.realProfit)} ${u} | المتبقي ${fmtNum(Math.max(0, r.pf.clientRemaining))} ${u}`);
-      }
-      lines.push(
-        `${summaryPrefix(lang)} صافي الربح الحالي ${fmtNum(netProfit)} ${u}${best ? ` وأفضل ورشة هي ${best.w.title} بربح ${fmtNum(best.pf.realProfit)} ${u}` : ''}، والربح المتوقع بعد التحصيل الكامل ${fmtNum(totalExpectedProfit)} ${u}.`
-      );
-    } else if (lang === 'fr') {
-      lines.push(askBest && !askProfit ? 'Classement et meilleur chantier' : 'Rapport complet des bénéfices et chantiers');
-      lines.push(`• Bénéfice net (encaissé − dépenses) : ${fmtNum(netProfit)} ${u}`);
-      lines.push(`• Revenus encaissés : ${fmtNum(monthIncome)} ${u}`);
-      lines.push(`• Total des dépenses (${activeExpenses.length}) : ${fmtNum(monthExpenses)} ${u}`);
-      lines.push(`• Reste chez les clients : ${fmtNum(clientsOwe)} ${u}`);
-      lines.push(`• Total des devis (${activeWorkshops.length} chantiers) : ${fmtNum(totalAgreed)} ${u}`);
-      lines.push(`• Détail par chantier :`);
-      for (const r of ranked) {
-        lines.push(`  • ${r.w.title} (${statusLabel(r.w.status, lang)}) — du ${r.w.startDate} au ${r.w.endDate} | Prix ${fmtNum(r.w.agreedPrice)} ${u} | Payé ${fmtNum(r.w.paidAmount)} ${u} | Dépenses ${fmtNum(r.pf.totalExpenses)} ${u} | Bénéfice ${fmtNum(r.pf.realProfit)} ${u} | Reste ${fmtNum(Math.max(0, r.pf.clientRemaining))} ${u}`);
-      }
-      lines.push(
-        `${summaryPrefix(lang)} Bénéfice net actuel : ${fmtNum(netProfit)} ${u}${best ? `. Meilleur chantier : ${best.w.title} (${fmtNum(best.pf.realProfit)} ${u})` : ''}. Bénéfice total attendu après encaissement : ${fmtNum(totalExpectedProfit)} ${u}.`
-      );
-    } else if (lang === 'es') {
-      lines.push('Informe completo de beneficios y obras');
-      lines.push(`• Beneficio neto (cobrado − gastos): ${fmtNum(netProfit)} ${u}`);
-      lines.push(`• Ingresos cobrados: ${fmtNum(monthIncome)} ${u}`);
-      lines.push(`• Total gastos (${activeExpenses.length}): ${fmtNum(monthExpenses)} ${u}`);
-      lines.push(`• Pendiente de clientes: ${fmtNum(clientsOwe)} ${u}`);
-      lines.push(`• Detalle por obra:`);
-      for (const r of ranked) {
-        lines.push(`  • ${r.w.title} (${statusLabel(r.w.status, lang)}) — ${r.w.startDate} a ${r.w.endDate} | Precio ${fmtNum(r.w.agreedPrice)} ${u} | Pagado ${fmtNum(r.w.paidAmount)} ${u} | Gastos ${fmtNum(r.pf.totalExpenses)} ${u} | Beneficio ${fmtNum(r.pf.realProfit)} ${u}`);
-      }
-      lines.push(`${summaryPrefix(lang)} Beneficio neto actual: ${fmtNum(netProfit)} ${u}. Beneficio total esperado: ${fmtNum(totalExpectedProfit)} ${u}.`);
-    } else {
-      lines.push('Full Profit & Workshops Report');
-      lines.push(`• Net profit (collected − expenses): ${fmtNum(netProfit)} ${u}`);
-      lines.push(`• Collected income: ${fmtNum(monthIncome)} ${u}`);
-      lines.push(`• Total expenses (${activeExpenses.length}): ${fmtNum(monthExpenses)} ${u}`);
-      lines.push(`• Owed by clients: ${fmtNum(clientsOwe)} ${u}`);
-      lines.push(`• Total agreed price (${activeWorkshops.length} sites): ${fmtNum(totalAgreed)} ${u}`);
-      lines.push(`• Site breakdown:`);
-      for (const r of ranked) {
-        lines.push(`  • ${r.w.title} (${statusLabel(r.w.status, lang)}) — ${r.w.startDate} to ${r.w.endDate} | Price ${fmtNum(r.w.agreedPrice)} ${u} | Paid ${fmtNum(r.w.paidAmount)} ${u} | Expenses ${fmtNum(r.pf.totalExpenses)} ${u} | Profit ${fmtNum(r.pf.realProfit)} ${u} | Remaining ${fmtNum(Math.max(0, r.pf.clientRemaining))} ${u}`);
-      }
-      lines.push(
-        `${summaryPrefix(lang)} Current net profit is ${fmtNum(netProfit)} ${u}${best ? `, best site is ${best.w.title} (${fmtNum(best.pf.realProfit)} ${u})` : ''}, and total expected profit once all balances are paid is ${fmtNum(totalExpectedProfit)} ${u}.`
-      );
-    }
-
-    return lines.join('\n');
+  // Add expense
+  if (amount > 0 && /(مصروف|مصاريف|صرفت|dépense|depense|expense|gasto)/i.test(stripped) && matchedWs) {
+    const cat =
+      data.settings.customExpenseCategories.find((c) => stripped.includes(normalize(c))) ||
+      data.settings.customExpenseCategories[0] ||
+      'أخرى';
+    return {
+      reply:
+        lang === 'fr'
+          ? `Confirmez l'ajout de cette dépense (${fmtNum(amount)} ${u}) :`
+          : lang === 'en'
+            ? `Confirm adding this expense (${fmtNum(amount)} ${u}):`
+            : lang === 'ar'
+              ? `أكد إضافة مصروف بمبلغ ${fmtNum(amount)} ${u}:`
+              : `أكد باش نزيد مصروف ${fmtNum(amount)} ${u}:`,
+      proposedAction: {
+        type: 'add_expense',
+        label: `${cat} — ${fmtNum(amount)} ${u} (${matchedWs.title})`,
+        payload: {
+          workshopId: matchedWs.id,
+          category: cat,
+          amount,
+          date: todayISO(),
+          note: rawQuestion.trim().slice(0, 100),
+        },
+      },
+    };
   }
 
   return null;
+}
+
+/**
+ * 100% offline/local assistant entry point — never calls any external API or internet service.
+ * Always returns a direct, polite, same-language answer grounded strictly in local app data.
+ */
+export function answerLocally(
+  rawQuestion: string,
+  data: AppData,
+  lang: LanguageCode,
+  currency: CurrencyCode,
+  nowMs: number
+): LocalAnswerResult {
+  const initialQ = normalize(rawQuestion);
+  if (!initialQ) return { reply: notUnderstoodReply(lang) };
+
+  // Wake word & pure greetings take priority
+  if (WAKE_ONLY_RE.test(initialQ)) {
+    return { reply: wakeReply(lang) };
+  }
+  const withoutWake = initialQ.replace(WAKE_PREFIX_RE, '').trim();
+  const rawWithoutWake = rawQuestion.trim().replace(WAKE_PREFIX_RE, '').trim();
+  if (!withoutWake) return { reply: wakeReply(lang) };
+  if (GREETING_ONLY_RE.test(withoutWake)) {
+    return { reply: greetingReply(lang) };
+  }
+
+  // Detect salam greeting prefix when combined with a question (e.g. "السلام عليكم واش ...")
+  const hasSalam = SALAM_RE.test(withoutWake) && (lang === 'dar' || lang === 'ar');
+  const q = withoutWake.replace(SALAM_PREFIX_RE, '').trim();
+  const strippedRaw = rawWithoutWake.replace(SALAM_PREFIX_RE, '').trim();
+  const salamPrefix = hasSalam ? 'عليكم السلام ورحمة الله.\n\n' : '';
+
+  if (!q) return { reply: greetingReply(lang) };
+  if (isUnintelligibleInput(strippedRaw, q)) {
+    return { reply: notUnderstoodReply(lang) };
+  }
+
+  // Try structured local action first when user explicitly gives an action command
+  const actionResult = parseLocalAction(strippedRaw, data, lang, currency);
+  if (actionResult) {
+    return {
+      reply: `${salamPrefix}${actionResult.reply}`,
+      proposedAction: actionResult.proposedAction,
+    };
+  }
+
+  // Query all local app data across the ENTIRE question (never truncates)
+  const localReply = tryInstantLocalAnswer(strippedRaw, data, lang, currency, nowMs);
+  if (localReply) {
+    return { reply: `${salamPrefix}${localReply}` };
+  }
+
+  // Missing info fallback strictly listing what local data IS available
+  return { reply: `${salamPrefix}${buildMissingInfoReply(lang, data, currency, nowMs)}` };
 }
 
 /**
