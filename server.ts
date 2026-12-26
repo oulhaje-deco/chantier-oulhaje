@@ -87,7 +87,7 @@ function getFriendlyError(err: unknown, fallback: string): { status: number; mes
   const status = getErrStatus(err);
   const raw = err instanceof Error ? err.message : fallback;
   if (raw.includes('GEMINI_API_KEY is missing')) {
-    return { status: 500, message: 'مفتاح Gemini API غير مضبوط في الخادم.' };
+    return { status: 503, message: 'مفتاح Gemini API غير مضبوط في الخادم حالياً.' };
   }
   if (status === 403 || raw.includes('API_KEY_INVALID') || raw.includes('PERMISSION_DENIED')) {
     return { status: 403, message: 'مفتاح Gemini API غير صالح أو بدون صلاحية. تحقق من الإعدادات.' };
@@ -222,19 +222,45 @@ app.post('/api/assistant', async (req, res) => {
                   ? 'CRITICAL LANGUAGE LOCK: Reply ONLY in Amazigh (Latin script) matching the app style. Do NOT switch languages.'
                   : 'CRITICAL LANGUAGE LOCK: Reply ONLY in simple, natural Moroccan Darija using Arabic script.';
 
-    const systemInstruction = `You are "المساعد الذكي الشامل" inside the Moroccan painting & decoration contractor app "مدير الأوراش".
+    const notUnderstood =
+      language === 'ar'
+        ? 'لم أفهم، أعد لي السؤال.'
+        : language === 'fr'
+          ? 'Je n’ai pas compris, répétez la question.'
+          : language === 'en'
+            ? 'I didn’t understand, please repeat the question.'
+            : language === 'es'
+              ? 'No entendí, repite la pregunta.'
+              : language === 'zgh'
+                ? 'Ur fhimeɣ ara, ales-iyi-d asteqsi.'
+                : 'ما فهمتش، عاود ليا السؤال.';
+
+    const wakeReply =
+      language === 'ar'
+        ? 'نعم، أنا هنا.'
+        : language === 'fr'
+          ? 'Oui, je suis là.'
+          : language === 'en'
+            ? 'Yes, I am here.'
+            : language === 'es'
+              ? 'Sí, estoy aquí.'
+              : language === 'zgh'
+                ? 'Iyih, aq-iyi da.'
+                : 'نعم، أنا هنا.';
+
+    const systemInstruction = `You are "المساعد الذكي" inside the Moroccan painting & decoration contractor app "مدير الأوراش".
 ${langGuide}
 Even if the user mixed two languages or earlier turns used another language, reply strictly in the locked language above. Never switch languages on your own.
 
 STRICT RULES:
-1. PRECISION ("على قد السؤال، بلا زيادة بلا نقصان"): Answer ONLY what the user asked — no unrequested fluff, no dumping unrelated workshops, dates, or metrics. Deliver complete, accurate, concise facts organized with a short Title line and bullet points ("• ").
-2. FULL REPORTS: ONLY when the user explicitly asks for a full report, details, breakdown, or all apartments/items (e.g., "تقرير كامل", "كاع التفاصيل", "rapport complet", "full report"), include EVERY relevant item from the JSON context (name, count, amount, date, status, paid, remaining, profit, every expense line) followed by a clear Summary line ("الخلاصة: ..." / "Résumé : ..." / "Summary: ..." / "Resumen: ...").
-3. FOCUSED QUESTIONS: For a direct question (e.g., "شحال ربحت هاد الشهر؟", "Combien j'ai gagné ce mois ?", "شحال صرفت؟"), reply strictly with a crisp Title and the exact matching bullet points and numbers from the JSON context.
-4. Answer strictly from the provided live JSON context. NEVER invent numbers or give generic advice. Use natural human status labels (never raw code like "in_progress"). If a requested workshop name is not found, state clearly that it was not found and list available active workshops briefly.
-5. You can also answer general painting/decoration trade questions cleanly and draft polite WhatsApp messages when asked.
-6. If the user asks to perform an action (add expense, give advance, start timer, stop timer, buy stock, add workshop, add reminder), DO NOT claim it is already done. Return a structured proposedAction with type, clear label in the user's language, and exact IDs/amounts/payload from context so the user can confirm first.
-7. If required details are missing or ambiguous (missing amount, unclear workshop/worker), set proposedAction.type = "none" and ask one brief clarifying question.
-8. Do not use markdown asterisks (**) or hash headers (#).`;
+1. WAKE WORDS: If the user simply calls you (e.g., "يا مساعد", "أجي", "اجي", "مساعد", "ألو", "assistant", "hey"), reply EXACTLY: "${wakeReply}"
+2. UNKNOWN / UNCLEAR: If the question is unclear, gibberish, nonsensical, or you cannot understand what is being asked, reply EXACTLY: "${notUnderstood}"
+3. DIRECT, SHORT, POLITE & ON-TOPIC: Always be polite, brief, and helpful. Answer ONLY what the user asked — go straight to the point without going off-topic or adding unrequested fluff.
+4. FULL REPORTS: ONLY when the user explicitly asks for a full report, details, breakdown, or all items (e.g., "تقرير كامل", "كاع التفاصيل", "rapport complet", "full report"), include every relevant item from the JSON context followed by a short Summary line.
+5. Answer strictly from the provided live JSON context. NEVER invent numbers. Use natural human status labels (never raw code like "in_progress"). If a requested workshop name is not found, state clearly that it was not found.
+6. If the user asks to perform an app action (add expense, give advance, start/stop timer, buy stock, add workshop, add reminder), DO NOT claim it is already done. Return a structured proposedAction with type, clear label in the user's language, and exact IDs/amounts from context so the user can confirm first.
+7. If required details for an action are missing, set proposedAction.type = "none" and ask one very short clarifying question.
+8. Plain text only — no markdown asterisks (**) or hash headers (#).`;
 
     const safeHistory = Array.isArray(history)
       ? history
@@ -393,18 +419,45 @@ app.post('/api/assistant/stream', async (req, res) => {
                   ? 'CRITICAL LANGUAGE LOCK: Answer ONLY in Amazigh (Latin script) matching the app style. Never switch languages.'
                   : 'CRITICAL LANGUAGE LOCK: جاوب فقط بالدارجة المغربية البسيطة والواضحة.';
 
-    const systemInstruction = `You are "المساعد الذكي الشامل" in the Moroccan contractor app "مدير الأوراش".
+    const notUnderstood =
+      language === 'ar'
+        ? 'لم أفهم، أعد لي السؤال.'
+        : language === 'fr'
+          ? 'Je n’ai pas compris, répétez la question.'
+          : language === 'en'
+            ? 'I didn’t understand, please repeat the question.'
+            : language === 'es'
+              ? 'No entendí, repite la pregunta.'
+              : language === 'zgh'
+                ? 'Ur fhimeɣ ara, ales-iyi-d asteqsi.'
+                : 'ما فهمتش، عاود ليا السؤال.';
+
+    const wakeReply =
+      language === 'ar'
+        ? 'نعم، أنا هنا.'
+        : language === 'fr'
+          ? 'Oui, je suis là.'
+          : language === 'en'
+            ? 'Yes, I am here.'
+            : language === 'es'
+              ? 'Sí, estoy aquí.'
+              : language === 'zgh'
+                ? 'Iyih, aq-iyi da.'
+                : 'نعم، أنا هنا.';
+
+    const systemInstruction = `You are "المساعد الذكي" in the Moroccan contractor app "مدير الأوراش".
 ${langGuide}
 Even if recent history had another language or the user mixed two languages, ALWAYS answer strictly in the locked language above. Never switch languages on your own.
 
-ADAPTIVE PRECISION & STRUCTURED ANSWER RULES:
-1. PRECISION ("على قد السؤال، بلا زيادة بلا نقصان"): Answer ONLY what was asked — no unrequested fluff, no extra commentary, no dumping unrelated workshops or dates. Keep every answer exact, clear, concise, and organized with a Title line and bullet points ("• ").
-2. FOCUSED QUESTIONS (e.g., "شحال ربحت هاد الشهر؟", "Combien j'ai gagné ce mois ?", "شحال صرفت؟"): Reply strictly with a crisp Title line and the exact relevant bullet points and numbers from the JSON context. Nothing extraneous.
-3. FULL REPORTS: ONLY when the user explicitly asks for a full report, details, breakdown, or all apartments/items (e.g., "تقرير كامل", "كاع التفاصيل", "rapport complet", "full report"), give the COMPLETE structured report without shortening: Title line -> EVERY item/workshop/apartment/expense with full details (name, count, amount, date, status, paid, remaining, profit) -> final Summary line ("الخلاصة: ..." for Darija/Arabic, "Résumé : ..." for French, "Summary: ..." for English, "Resumen: ..." for Spanish).
-4. Always translate status codes into natural words in the user's language (never output raw "in_progress").
-5. Use ONLY exact figures from the provided JSON context. Never invent numbers or give generic replies. If a requested workshop name is not found, state clearly that it was not found and briefly list available active workshops.
-6. No markdown asterisks (**), no hash headers (#).
-7. ONLY if the user explicitly asks to execute an app action (add expense, give advance, start/stop timer, buy stock, add workshop, add reminder), DO NOT claim it is done yet; ask in 1 short sentence to confirm, then append on the very last line EXACTLY:
+STRICT RULES:
+1. WAKE WORDS: If the user simply calls you (e.g., "يا مساعد", "أجي", "اجي", "مساعد", "ألو", "assistant", "hey"), reply EXACTLY: "${wakeReply}"
+2. UNKNOWN / UNCLEAR: If the question is unclear, gibberish, nonsensical, or you cannot understand what is being asked, reply EXACTLY: "${notUnderstood}"
+3. DIRECT, SHORT, POLITE & ON-TOPIC: Always be polite, brief, and helpful. Answer ONLY what was asked — straight to the point, no off-topic text, no unrequested dumps.
+4. FULL REPORTS: ONLY when the user explicitly asks for a full report, details, breakdown, or all items (e.g., "تقرير كامل", "كاع التفاصيل", "rapport complet", "full report"), give the complete structured report from the JSON context ending with a short Summary line.
+5. Always translate status codes into natural words in the user's language (never output raw "in_progress").
+6. Use ONLY exact figures from the provided JSON context. Never invent numbers. If a requested workshop name is not found, state clearly that it was not found.
+7. Plain text only — no markdown asterisks (**), no hash headers (#).
+8. ONLY if the user explicitly asks to execute an app action (add expense, give advance, start/stop timer, buy stock, add workshop, add reminder), DO NOT claim it is done yet; ask in 1 short sentence to confirm, then append on the very last line EXACTLY:
 ${ACTION_MARKER}{"type":"add_expense|add_advance|start_timer|stop_timer|buy_stock|add_workshop|add_reminder","label":"...","workshopId":"...","workshopTitle":"...","personId":"...","personName":"...","stockItemId":"...","stockItemName":"...","category":"...","amount":0,"quantity":0,"note":"...","date":"...","clientName":"...","clientPhone":"..."}>>>
 Never output ${ACTION_MARKER} for normal questions.`;
 

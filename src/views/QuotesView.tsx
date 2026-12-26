@@ -196,8 +196,9 @@ export const QuotesView: React.FC = () => {
         </select>
         <input
           type="number"
+          min="1"
           value={estimatedDays}
-          onChange={(e) => setEstimatedDays(Number(e.target.value) || 1)}
+          onChange={(e) => setEstimatedDays(Math.max(1, Number(e.target.value) || 1))}
           placeholder={t.quotes.daysPlaceholder}
           className="min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums"
         />
@@ -245,8 +246,9 @@ export const QuotesView: React.FC = () => {
                 <span className="text-xs font-medium text-slate-500 dark:text-slate-400">{t.quotes.wallArea}</span>
                 <input
                   type="number"
+                  min="0"
                   value={rm.wallArea}
-                  onChange={(e) => setRooms((p) => p.map((x) => (x.id === rm.id ? { ...x, wallArea: Number(e.target.value) || 0 } : x)))}
+                  onChange={(e) => setRooms((p) => p.map((x) => (x.id === rm.id ? { ...x, wallArea: Math.max(0, Number(e.target.value) || 0) } : x)))}
                   className="mt-1 w-full min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums"
                 />
               </label>
@@ -266,8 +268,9 @@ export const QuotesView: React.FC = () => {
                 <span className="text-xs font-medium text-slate-500 dark:text-slate-400">{t.quotes.ceilingArea}</span>
                 <input
                   type="number"
+                  min="0"
                   value={rm.ceilingArea}
-                  onChange={(e) => setRooms((p) => p.map((x) => (x.id === rm.id ? { ...x, ceilingArea: Number(e.target.value) || 0 } : x)))}
+                  onChange={(e) => setRooms((p) => p.map((x) => (x.id === rm.id ? { ...x, ceilingArea: Math.max(0, Number(e.target.value) || 0) } : x)))}
                   className="mt-1 w-full min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums"
                 />
               </label>
@@ -507,9 +510,10 @@ export const InvoicesView: React.FC = () => {
     setSelectedId(inv.id);
   };
 
+  const curSym = currency === 'EUR' ? '€' : currency === 'USD' ? '$' : 'DH';
   const waMessage = selected
     ? encodeURIComponent(
-        `${t.quotes.whatsappGreeting} ${selected.clientName},\n${selected.type === 'quote' ? t.quotes.whatsappDocQuote : t.quotes.whatsappDocInvoice} ${selected.number} — ${data.settings.companyName} (${data.settings.city}).\n${t.total}: ${selected.totalAmount} DH\n${t.paid}: ${selected.paidAmount} DH\n${t.remaining}: ${selected.remainingAmount} DH\n${t.quotes.whatsappThanks}`
+        `${t.quotes.whatsappGreeting} ${selected.clientName},\n${selected.type === 'quote' ? t.quotes.whatsappDocQuote : t.quotes.whatsappDocInvoice} ${selected.number} — ${data.settings.companyName} (${data.settings.city}).\n${t.total}: ${selected.totalAmount} ${curSym}\n${t.paid}: ${selected.paidAmount} ${curSym}\n${t.remaining}: ${selected.remainingAmount} ${curSym}\n${t.quotes.whatsappThanks}`
       )
     : '';
 
@@ -535,6 +539,11 @@ export const InvoicesView: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Saved list */}
         <div className="no-print rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 h-fit">
+          {data.invoices.length === 0 && (
+            <div className="p-6 text-center text-sm text-slate-500 dark:text-slate-400">
+              {t.empty}
+            </div>
+          )}
           {data.invoices.map((inv) => (
             <button
               key={inv.id}

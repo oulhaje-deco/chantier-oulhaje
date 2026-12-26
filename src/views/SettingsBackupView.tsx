@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Download, Upload, Shield, Save } from 'lucide-react';
+import { Download, Upload, Shield, Save, X } from 'lucide-react';
 import { useApp } from '../store/useAppStore';
 import { CurrencyCode, LanguageCode, ThemeMode } from '../types';
-import { LANGUAGES } from '../i18n';
+import { LANGUAGES, tLabel } from '../i18n';
 
 export const SettingsBackupView: React.FC = () => {
   const {
@@ -63,6 +63,7 @@ export const SettingsBackupView: React.FC = () => {
       }
     };
     reader.readAsText(f);
+    e.target.value = '';
   };
 
   return (
@@ -125,42 +126,90 @@ export const SettingsBackupView: React.FC = () => {
       <section className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4">
         <h2 className="text-base font-semibold text-slate-900 dark:text-white">{t.settings.ratesSection}</h2>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <label><span className="text-xs font-medium text-slate-500 dark:text-slate-400">{t.settings.wallSimpleRate}</span><input type="number" value={data.rates.wallSimple} onChange={(e) => updateRates({ wallSimple: Number(e.target.value) })} className="mt-1 w-full min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums" /></label>
-          <label><span className="text-xs font-medium text-slate-500 dark:text-slate-400">{t.settings.wallJotunRate}</span><input type="number" value={data.rates.wallJotun} onChange={(e) => updateRates({ wallJotun: Number(e.target.value) })} className="mt-1 w-full min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums" /></label>
-          <label><span className="text-xs font-medium text-slate-500 dark:text-slate-400">{t.settings.ceilingRate}</span><input type="number" value={data.rates.ceilingJotun} onChange={(e) => updateRates({ ceilingJotun: Number(e.target.value) })} className="mt-1 w-full min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums" /></label>
-          <label><span className="text-xs font-medium text-slate-500 dark:text-slate-400">{t.settings.defaultProfitPct}</span><input type="number" value={data.rates.defaultProfitPercent} onChange={(e) => updateRates({ defaultProfitPercent: Number(e.target.value) })} className="mt-1 w-full min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums" /></label>
+          <label><span className="text-xs font-medium text-slate-500 dark:text-slate-400">{t.settings.wallSimpleRate}</span><input type="number" min="0" value={data.rates.wallSimple} onChange={(e) => updateRates({ wallSimple: Math.max(0, Number(e.target.value) || 0) })} className="mt-1 w-full min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums" /></label>
+          <label><span className="text-xs font-medium text-slate-500 dark:text-slate-400">{t.settings.wallJotunRate}</span><input type="number" min="0" value={data.rates.wallJotun} onChange={(e) => updateRates({ wallJotun: Math.max(0, Number(e.target.value) || 0) })} className="mt-1 w-full min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums" /></label>
+          <label><span className="text-xs font-medium text-slate-500 dark:text-slate-400">{t.settings.ceilingRate}</span><input type="number" min="0" value={data.rates.ceilingJotun} onChange={(e) => updateRates({ ceilingJotun: Math.max(0, Number(e.target.value) || 0) })} className="mt-1 w-full min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums" /></label>
+          <label><span className="text-xs font-medium text-slate-500 dark:text-slate-400">{t.settings.defaultProfitPct}</span><input type="number" min="0" max="100" value={data.rates.defaultProfitPercent} onChange={(e) => updateRates({ defaultProfitPercent: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })} className="mt-1 w-full min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums" /></label>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-          <div className="flex gap-2">
-            <input value={newExpCat} onChange={(e) => setNewExpCat(e.target.value)} placeholder={t.settings.newExpCatPlaceholder} className="flex-1 min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
-            <button
-              type="button"
-              onClick={() => {
-                if (!newExpCat.trim()) return;
-                updateSettings({ customExpenseCategories: [...data.settings.customExpenseCategories, newExpCat.trim()] });
-                setNewExpCat('');
-                showToast(t.settings.expCatAdded);
-              }}
-              className="px-3.5 rounded-lg bg-[#0F4C5C] text-white text-[13px] font-semibold"
-            >
-              {t.add}
-            </button>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+          <div className="space-y-2">
+            <div className="flex gap-2">
+              <input value={newExpCat} onChange={(e) => setNewExpCat(e.target.value)} placeholder={t.settings.newExpCatPlaceholder} className="flex-1 min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+              <button
+                type="button"
+                onClick={() => {
+                  const val = newExpCat.trim();
+                  if (!val || data.settings.customExpenseCategories.includes(val)) return;
+                  updateSettings({ customExpenseCategories: [...data.settings.customExpenseCategories, val] });
+                  setNewExpCat('');
+                  showToast(t.settings.expCatAdded);
+                }}
+                className="px-3.5 rounded-lg bg-[#0F4C5C] text-white text-[13px] font-semibold"
+              >
+                {t.add}
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {data.settings.customExpenseCategories.map((c) => (
+                <span key={c} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-xs text-slate-700 dark:text-slate-200">
+                  <span>{tLabel(c, t)}</span>
+                  {data.settings.customExpenseCategories.length > 1 && (
+                    <button
+                      type="button"
+                      aria-label={t.delete}
+                      onClick={() =>
+                        updateSettings({
+                          customExpenseCategories: data.settings.customExpenseCategories.filter((x) => x !== c),
+                        })
+                      }
+                      className="text-slate-400 hover:text-red-600"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
           </div>
-          <div className="flex gap-2">
-            <input value={newSrvType} onChange={(e) => setNewSrvType(e.target.value)} placeholder={t.settings.newSrvTypePlaceholder} className="flex-1 min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
-            <button
-              type="button"
-              onClick={() => {
-                if (!newSrvType.trim()) return;
-                updateSettings({ customServiceTypes: [...data.settings.customServiceTypes, newSrvType.trim()] });
-                setNewSrvType('');
-                showToast(t.settings.srvTypeAdded);
-              }}
-              className="px-3.5 rounded-lg bg-[#0F4C5C] text-white text-[13px] font-semibold"
-            >
-              {t.add}
-            </button>
+          <div className="space-y-2">
+            <div className="flex gap-2">
+              <input value={newSrvType} onChange={(e) => setNewSrvType(e.target.value)} placeholder={t.settings.newSrvTypePlaceholder} className="flex-1 min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+              <button
+                type="button"
+                onClick={() => {
+                  const val = newSrvType.trim();
+                  if (!val || data.settings.customServiceTypes.includes(val)) return;
+                  updateSettings({ customServiceTypes: [...data.settings.customServiceTypes, val] });
+                  setNewSrvType('');
+                  showToast(t.settings.srvTypeAdded);
+                }}
+                className="px-3.5 rounded-lg bg-[#0F4C5C] text-white text-[13px] font-semibold"
+              >
+                {t.add}
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {data.settings.customServiceTypes.map((s) => (
+                <span key={s} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-xs text-slate-700 dark:text-slate-200">
+                  <span>{tLabel(s, t)}</span>
+                  {data.settings.customServiceTypes.length > 1 && (
+                    <button
+                      type="button"
+                      aria-label={t.delete}
+                      onClick={() =>
+                        updateSettings({
+                          customServiceTypes: data.settings.customServiceTypes.filter((x) => x !== s),
+                        })
+                      }
+                      className="text-slate-400 hover:text-red-600"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
           </div>
         </div>
       </section>
@@ -176,7 +225,10 @@ export const SettingsBackupView: React.FC = () => {
             <input
               type="checkbox"
               checked={data.settings.pinEnabled}
-              onChange={(e) => updateSettings({ pinEnabled: e.target.checked })}
+              onChange={(e) => {
+                updateSettings({ pinEnabled: e.target.checked });
+                showToast(t.save);
+              }}
             />
             <span>{t.settings.enableLock}</span>
           </label>

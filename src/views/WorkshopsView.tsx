@@ -23,6 +23,7 @@ export const WorkshopsView: React.FC = () => {
     archiveWorkshop,
     deleteWorkshop,
     requestConfirm,
+    showToast,
   } = useApp();
 
   const [query, setQuery] = useState('');
@@ -34,7 +35,7 @@ export const WorkshopsView: React.FC = () => {
   const [clientName, setClientName] = useState('');
   const [clientPhone, setClientPhone] = useState('');
   const [clientAddress, setClientAddress] = useState(data.settings.city);
-  const [serviceType, setServiceType] = useState(data.settings.customServiceTypes[0] || 'صباغة سامبل');
+  const [serviceType, setServiceType] = useState(data.settings.customServiceTypes[0] || '');
   const [serviceDescription, setServiceDescription] = useState('');
   const [workshopType, setWorkshopType] = useState<WorkshopType>('labor_materials');
   const [agreedPrice, setAgreedPrice] = useState('');
@@ -68,9 +69,20 @@ export const WorkshopsView: React.FC = () => {
     });
   }, [data.workshops, showArchived, statusFilter, query]);
 
+  const effectiveServiceType = data.settings.customServiceTypes.includes(serviceType)
+    ? serviceType
+    : data.settings.customServiceTypes[0] || serviceType;
+
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !clientName.trim()) return;
+    if (startDate && endDate && endDate < startDate) {
+      showToast(`${t.workshops.endDateLabel} ≥ ${t.workshops.startDateLabel}`);
+      return;
+    }
+    const safePrice = Math.max(0, Number(agreedPrice) || 0);
+    const safePaid = Math.max(0, Number(paidAmount) || 0);
+    const safeMargin = Math.max(0, Math.min(100, Number(expectedMargin) || 0));
     const rooms = roomsInput
       .split(/[،,]/)
       .map((r) => r.trim())
@@ -84,12 +96,12 @@ export const WorkshopsView: React.FC = () => {
       clientName: clientName.trim(),
       clientPhone: clientPhone.trim(),
       clientAddress: clientAddress.trim(),
-      serviceType,
+      serviceType: effectiveServiceType,
       serviceDescription: serviceDescription.trim(),
       workshopType,
-      agreedPrice: Number(agreedPrice) || 0,
-      paidAmount: Number(paidAmount) || 0,
-      expectedProfitMargin: Number(expectedMargin) || 35,
+      agreedPrice: safePrice,
+      paidAmount: safePaid,
+      expectedProfitMargin: safeMargin || 35,
       startDate,
       endDate,
       status: 'new',
@@ -372,7 +384,7 @@ export const WorkshopsView: React.FC = () => {
               <label>
                 <span className="text-xs font-medium text-slate-600 dark:text-slate-300">{t.workshops.serviceTypeLabel}</span>
                 <select
-                  value={serviceType}
+                  value={effectiveServiceType}
                   onChange={(e) => setServiceType(e.target.value)}
                   className="mt-1 w-full min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
                 >
@@ -386,6 +398,8 @@ export const WorkshopsView: React.FC = () => {
                 <span className="text-xs font-medium text-slate-600 dark:text-slate-300">{t.workshops.expectedMarginLabel}</span>
                 <input
                   type="number"
+                  min="0"
+                  max="100"
                   value={expectedMargin}
                   onChange={(e) => setExpectedMargin(e.target.value)}
                   className="mt-1 w-full min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums"
@@ -396,6 +410,7 @@ export const WorkshopsView: React.FC = () => {
                 <span className="text-xs font-medium text-slate-600 dark:text-slate-300">{t.workshops.agreedPriceLabel}</span>
                 <input
                   type="number"
+                  min="0"
                   value={agreedPrice}
                   onChange={(e) => setAgreedPrice(e.target.value)}
                   className="mt-1 w-full min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums"
@@ -406,6 +421,7 @@ export const WorkshopsView: React.FC = () => {
                 <span className="text-xs font-medium text-slate-600 dark:text-slate-300">{t.workshops.depositLabel}</span>
                 <input
                   type="number"
+                  min="0"
                   value={paidAmount}
                   onChange={(e) => setPaidAmount(e.target.value)}
                   className="mt-1 w-full min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums"

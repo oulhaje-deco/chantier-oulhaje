@@ -42,29 +42,32 @@ const DARIJA_WORDS = new Set([
   'نقدر', 'ندير', 'دير', 'تقدر', 'كيجاوب', 'كيبان', 'كيعطي', 'كنهضر', 'هضرت', 'سولت', 'جاوبني',
   'فالمجموع', 'للمجموع', 'فهادي', 'فهاد', 'بصح', 'ديما', 'حتى', 'شي', 'واحد', 'جوج', 'بلا', 'معاك',
   'معاه', 'ليه', 'ليها', 'ليهم', 'عليا', 'عليك', 'عليهم', 'سلف', 'كريدي', 'خاسر', 'رابح', 'عاود',
-  'حيد', 'صاوب', 'نوض', 'دغيا', 'الحيط', 'صباغة', 'بزاف',
+  'حيد', 'صاوب', 'نوض', 'دغيا', 'الحيط', 'صباغة', 'أجي', 'اجي', 'لهنا', 'كتسمعني', 'سمعتيني', 'ألو',
+  'الو', 'فهمتش', 'مافهمتش', 'لاباس', 'سلام',
 ]);
 
 const MSA_WORDS = new Set([
   'كم', 'ماذا', 'ماهي', 'ماهو', 'لماذا', 'أين', 'متى', 'هل', 'أريد', 'أرجو', 'فضلك', 'يرجى',
   'أخبرني', 'أضف', 'أعطني', 'سجل', 'احذف', 'عدل', 'الذي', 'التي', 'الذين', 'هذا', 'هذه', 'هؤلاء',
   'الآن', 'جداً', 'جدا', 'ليس', 'ليست', 'يوجد', 'توجد', 'لدي', 'لديك', 'لدينا', 'إجمالي', 'المتبقي',
-  'الأرباح', 'المصروفات', 'العمال', 'الموظفين', 'المخزون', 'الموردين', 'الفواتير', 'العميل', 'العملاء',
+  'الأرباح', 'أرباح', 'أرباحي', 'المصروفات', 'مصاريفي', 'العمال', 'الموظفين', 'المخزون', 'الموردين', 'الفواتير', 'العميل', 'العملاء',
   'أفضل', 'أسوأ', 'مقارنة', 'ملخص', 'شكراً', 'شكرا', 'صباح', 'مساء', 'أرجوك', 'يمكنك',
   'كيف', 'يجب', 'حساب', 'رصيد', 'نسبة', 'العربية', 'بالعربية', 'تفاصيل', 'الرجاء', 'أعطيني',
+  'مرحبا', 'مرحباً', 'أهلا', 'أهلاً', 'نعم', 'أفهم', 'فهمت', 'السؤال', 'عدد', 'المساعد', 'مساعدي',
 ]);
 
 const FRENCH_WORDS = new Set([
   'le', 'la', 'les', 'un', 'une', 'des', 'du', 'de', 'est', 'sont', 'suis', 'avec', 'pour', 'dans',
   'sur', 'par', 'pas', 'plus', 'que', 'qui', 'quoi', 'quel', 'quelle', 'quels', 'quelles', 'combien',
-  'comment', 'pourquoi', 'où', 'bonjour', 'bonsoir', 'salut', 'merci', 'oui', 'non', 'je', 'tu',
+  'comment', 'pourquoi', 'où', 'bonjour', 'bonsoir', 'salut', 'coucou', 'allo', 'merci', 'oui', 'non', 'je', 'tu',
   'il', 'elle', 'nous', 'vous', 'mon', 'ma', 'mes', 'ton', 'ta', 'votre', 'notre', 'chantier',
   'chantiers', 'bénéfice', 'benefice', 'dépense', 'depense', 'dépenses', 'depenses', 'ouvrier',
   'ouvriers', 'avance', 'faible', 'ajoute', 'ajouter', 'enregistre', 'enregistrer', 'client', 'clients',
   'prix', 'payé', 'reste', 'mois', 'meilleur', 'fournisseur', 'dette', 'dettes', 'aujourd', 'demain',
   'hier', 'très', 'bon', 'faire', 'veux', 'peux', 'pouvez', 'donne', 'dis', 'montre', 'parler',
   'français', 'francais', 'réponds', 'reponds', 'svp', 'sil', 'plait', 'plaît', 'beaucoup',
-  'gagné', 'gagne', 'gagnée', 'gagnee', 'gagner', 'revenu', 'revenus', 'dépensé', 'depense', 'ai', 'j',
+  'gagné', 'gagne', 'gagnée', 'gagnee', 'gagner', 'revenu', 'revenus', 'dépensé', 'ai', 'j',
+  'aide', 'comprends', 'répéter', 'repeter', 'écoute', 'ecoute', 'rappel', 'rappels', 'nombre',
 ]);
 
 const ENGLISH_WORDS = new Set([
@@ -232,12 +235,16 @@ const WORKSHOP_RE =
 const QUERY_STOP_WORDS = new Set([
   'ورشة', 'ورش', 'الورشة', 'الورش', 'اوراش', 'أوراش', 'الأوراش', 'شقة', 'شقق', 'فيلا', 'محل', 'دار',
   'عطيني', 'أعطني', 'أعطيني', 'وريني', 'قوليا', 'بغيت', 'تقرير', 'كامل', 'مفصل', 'شامل', 'تفاصيل',
-  'كاملة', 'كاع', 'جميع', 'كل', 'على', 'ديال', 'عن', 'في', 'من', 'إلى', 'مع', 'هاد', 'هذا', 'هذه',
-  'شحال', 'شنو', 'أشنو', 'كيفاش', 'كم', 'ربح', 'ربحت', 'ارباح', 'أرباح', 'الأرباح', 'الربح', 'مصاريف',
-  'المصاريف', 'مصروف', 'صرفت', 'باقي', 'الباقي', 'فلوس', 'حساب', 'الزبون', 'الزبناء', 'اللي', 'كاين',
+  'كاملة', 'كاع', 'جميع', 'كل', 'على', 'ديال', 'ديالي', 'ديالك', 'ديالو', 'ديالنا', 'تاع', 'عن', 'في', 'من', 'إلى', 'الى', 'مع', 'هاد', 'هادا', 'هادي', 'هذا', 'هذه',
+  'شحال', 'شنو', 'أشنو', 'كيفاش', 'كيف', 'كم', 'ربح', 'ربحت', 'ارباح', 'أرباح', 'الأرباح', 'الربح', 'مصاريف',
+  'المصاريف', 'مصروف', 'صرفت', 'باقي', 'الباقي', 'فلوس', 'حساب', 'الزبون', 'الزبناء', 'اللي', 'كاين', 'كاينة',
   'أحسن', 'احسن', 'أفضل', 'افضل', 'أكثر', 'اكثر', 'مهارة', 'واش',
-  'rapport', 'complet', 'chantier', 'chantiers', 'détails', 'details', 'sur', 'des', 'les', 'une', 'mon', 'meilleur', 'meilleure', 'quel', 'quelle',
-  'full', 'report', 'about', 'all', 'workshop', 'site', 'expenses', 'profit', 'best', 'what', 'informe', 'obra', 'sobre', 'mejor',
+  'ليا', 'ليك', 'ليهم', 'لينا', 'عند', 'عندي', 'عندك', 'عندنا', 'عندهم', 'دابا', 'دبا', 'فين', 'شكون', 'علاش',
+  'فوق', 'تحت', 'بعد', 'قبل', 'بين', 'غير', 'بلا', 'بزاف', 'شوية', 'شي', 'حاجة', 'اليوم', 'غدا', 'البارح',
+  'تذكير', 'التذكير', 'تذكيرات', 'التذكيرات', 'موعد', 'مواعيد', 'الموعد', 'المواعيد', 'برنامج', 'البرنامج',
+  'عمال', 'العمال', 'عامل', 'خدام', 'خدامة', 'الخدامة', 'عدد', 'العدد', 'سلعة', 'السلعة', 'مخزون', 'المخزون',
+  'rapport', 'complet', 'chantier', 'chantiers', 'détails', 'details', 'sur', 'des', 'les', 'une', 'mon', 'mes', 'meilleur', 'meilleure', 'quel', 'quelle', 'combien', 'rappel', 'rappels', 'pour', 'dans', 'avec', 'plus', 'reste',
+  'full', 'report', 'about', 'all', 'workshop', 'site', 'expenses', 'profit', 'best', 'what', 'how', 'much', 'many', 'reminder', 'reminders', 'informe', 'obra', 'sobre', 'mejor', 'cuanto', 'cuantos', 'recordatorio',
 ]);
 
 function statusLabel(status: string, lang: LanguageCode): string {
@@ -281,7 +288,10 @@ function findMatchingWorkshops(rawQuestion: string, workshops: AppData['workshop
 
   return workshops.filter((w) => {
     const haystack = normalize(`${w.title} ${w.clientName} ${w.clientAddress || ''}`);
-    return keywords.some((kw) => haystack.includes(kw));
+    const words = haystack.split(/[\s—\-–/,.:;()]+/).filter(Boolean);
+    return keywords.some((kw) =>
+      words.some((word) => word === kw || (kw.length >= 4 && (word.startsWith(kw) || word === `ال${kw}`)))
+    );
   });
 }
 
@@ -384,6 +394,111 @@ function formatWorkshopBlock(
   return lines;
 }
 
+function wakeReply(lang: LanguageCode): string {
+  switch (lang) {
+    case 'fr':
+      return 'Oui, je suis là.';
+    case 'en':
+      return 'Yes, I am here.';
+    case 'es':
+      return 'Sí, estoy aquí.';
+    case 'zgh':
+      return 'Iyih, aq-iyi da.';
+    case 'ar':
+    case 'dar':
+    default:
+      return 'نعم، أنا هنا.';
+  }
+}
+
+function notUnderstoodReply(lang: LanguageCode): string {
+  switch (lang) {
+    case 'ar':
+      return 'لم أفهم، أعد لي السؤال.';
+    case 'fr':
+      return 'Je n’ai pas compris, répétez la question.';
+    case 'en':
+      return "I didn't understand, please repeat the question.";
+    case 'es':
+      return 'No entendí, repite la pregunta.';
+    case 'zgh':
+      return 'Ur fhimeɣ ara, ales-iyi-d asteqsi.';
+    case 'dar':
+    default:
+      return 'ما فهمتش، عاود ليا السؤال.';
+  }
+}
+
+function greetingReply(lang: LanguageCode): string {
+  switch (lang) {
+    case 'ar':
+      return 'أهلاً وسهلاً، كيف يمكنني مساعدتك؟';
+    case 'fr':
+      return 'Bonjour, comment puis-je vous aider ?';
+    case 'en':
+      return 'Hello! How can I help you?';
+    case 'es':
+      return '¡Hola! ¿Cómo puedo ayudarte?';
+    case 'zgh':
+      return 'Azul! Amek zemreɣ ad k-ɛiwneɣ?';
+    case 'dar':
+    default:
+      return 'وعليكم السلام، كيفاش نقدر نعاونك؟';
+  }
+}
+
+const WAKE_ONLY_RE =
+  /^(يا\s+مساعد|يا\s+المساعد|يا\s+مساعدي|أجي\s+لهنا|اجي\s+لهنا|أجي|اجي|مساعد|المساعد|مساعدي|ألو|الو|واش\s+كتسمعني|كتسمعني|سمعتيني|hey\s+assistant|ok\s+assistant|assistant|dis\s+assistant|allo|tu\s+m'?ecoutes|tu\s+m'?écoutes|are\s+you\s+there|oye\s+asistente|asistente)$/i;
+
+const WAKE_PREFIX_RE =
+  /^(يا\s+مساعد|يا\s+المساعد|يا\s+مساعدي|أجي\s+لهنا|اجي\s+لهنا|أجي|اجي|مساعدي|المساعد|مساعد|ألو|الو|hey\s+assistant|ok\s+assistant|dis\s+assistant|assistant|allo|oye\s+asistente|asistente)\s+/i;
+
+const GREETING_ONLY_RE =
+  /^(السلام\s+عليكم|سلام\s+عليكم|السلام|سلام|صباح\s+الخير|مساء\s+الخير|مرحبا|مرحباً|أهلا|أهلاً|salam\s+alikoum|salam|bonjour|bonsoir|salut|coucou|hello|hi|hey|hola|azul)(\s+(عليك|ورحمة\s+الله|خويا|صاحبي|assistant|مساعد|يا\s+مساعد))?$/i;
+
+function isUnintelligibleInput(raw: string, normalized: string): boolean {
+  if (!raw.trim()) return true;
+  // Pure punctuation, symbols, emojis, or numbers only
+  if (!normalized || /^[\d\s]+$/.test(normalized)) return true;
+
+  const tokens = normalized.split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return true;
+
+  // Single very short token that is not a known word (e.g., "س", "ق", "x", "ab")
+  if (tokens.length === 1) {
+    const tok = tokens[0];
+    if (tok.length <= 2) {
+      const allowedShort = new Set(['hi', 'ok', 'يا', 'كم', 'ما', 'هل', 'آه']);
+      if (!allowedShort.has(tok)) return true;
+    }
+    // Repeated identical character nonsense like "بببب", "qqq", "aaaa"
+    if (/^(.)\1{2,}$/.test(tok)) return true;
+    // Long single Latin token without vowels or matching common keyboard mashes
+    if (/^[a-z]+$/.test(tok)) {
+      if (tok.length >= 4 && !/[aeiouy]/.test(tok)) return true;
+      if (/(asdf|qwer|zxcv|hjkl|ghjk|sdfg|dfgh|fghj|tyui|uiop|bnm)/i.test(tok)) return true;
+      if (
+        tok.length >= 5 &&
+        !FRENCH_WORDS.has(tok) &&
+        !ENGLISH_WORDS.has(tok) &&
+        !SPANISH_WORDS.has(tok) &&
+        !ARABIZI_DARIJA_WORDS.has(tok) &&
+        !ZGH_WORDS.has(tok) &&
+        !SHARED_LATIN_WORDS.has(tok) &&
+        /(.)\1\1/.test(tok)
+      ) {
+        return true;
+      }
+    }
+    // Random repeated Arabic chars like "ههههه" aren't questions
+    if (/^[\u0600-\u06FF]+$/.test(tok) && tok.length >= 4 && new Set(tok).size <= 2) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 /**
  * Answers data/report questions immediately from real local app data with COMPLETE,
  * structured output (Title -> Detailed bullet points -> Summary).
@@ -396,20 +511,43 @@ export function tryInstantLocalAnswer(
   currency: CurrencyCode,
   nowMs: number
 ): string | null {
-  const q = normalize(rawQuestion);
-  if (!q || q.length > 180) return null;
+  const initialQ = normalize(rawQuestion);
+  if (!initialQ) return notUnderstoodReply(lang);
+  if (initialQ.length > 180) return null;
+
+  // 0) Exact wake word call (e.g. "يا مساعد", "أجي", "assistant")
+  if (WAKE_ONLY_RE.test(initialQ)) {
+    return wakeReply(lang);
+  }
+
+  // Strip optional wake prefix (e.g. "يا مساعد شحال ربحت؟" -> "شحال ربحت")
+  const q = initialQ.replace(WAKE_PREFIX_RE, '').trim();
+  const strippedRaw = rawQuestion.trim().replace(WAKE_PREFIX_RE, '').trim();
+  if (!q) return wakeReply(lang);
+
+  // 0b) Simple greetings
+  if (GREETING_ONLY_RE.test(q)) {
+    return greetingReply(lang);
+  }
+
+  // 0c) Unclear / gibberish / punctuation-only / numbers-only input
+  if (isUnintelligibleInput(strippedRaw, q)) {
+    return notUnderstoodReply(lang);
+  }
 
   // Never intercept action commands, trade advice, or WhatsApp drafting
   if (ACTION_RE.test(q) || ADVICE_RE.test(q)) return null;
 
   const u = unitWord(currency, lang);
   const activeWorkshops = data.workshops.filter((w) => !w.archived && w.status !== 'cancelled');
+  const activeWsIds = new Set(activeWorkshops.map((w) => w.id));
+  const activeExpenses = data.expenses.filter((e) => activeWsIds.has(e.workshopId));
   const activeWorkers = data.workers.filter((w) => !w.archived);
   const wsTitleById = new Map<string, string>();
   data.workshops.forEach((w) => wsTitleById.set(w.id, w.title));
 
   // Match ALL workshops/apartments matching the question (supports multi-apartment names like "ورش جابر")
-  const matchedWorkshops = findMatchingWorkshops(rawQuestion, activeWorkshops);
+  const matchedWorkshops = findMatchingWorkshops(strippedRaw, activeWorkshops);
 
   // Match specific worker by name
   const matchedWorker = activeWorkers.find((w) => {
@@ -417,6 +555,48 @@ export function tryInstantLocalAnswer(
     const first = full.split(' ')[0] || '';
     return (full.length >= 3 && q.includes(full)) || (first.length >= 4 && q.includes(first));
   });
+
+  // 0d) Pending reminders query
+  if (REMINDER_RE.test(q) && matchedWorkshops.length === 0) {
+    const pending = data.reminders.filter((r) => !r.done);
+    if (pending.length === 0) {
+      if (lang === 'fr') return 'Aucun rappel en attente.';
+      if (lang === 'en') return 'You have no pending reminders.';
+      if (lang === 'es') return 'No tienes recordatorios pendientes.';
+      if (lang === 'ar') return 'لا توجد تذكيرات معلقة حالياً.';
+      return 'ما عندك حتى تذكير دابا.';
+    }
+    const header =
+      lang === 'fr'
+        ? `Rappels (${pending.length}) :`
+        : lang === 'en'
+          ? `Reminders (${pending.length}):`
+          : lang === 'es'
+            ? `Recordatorios (${pending.length}):`
+            : lang === 'ar'
+              ? `التذكيرات (${pending.length}):`
+              : `التذكيرات (${pending.length}):`;
+    return [header, ...pending.slice(0, 6).map((r) => `• ${r.date} — ${r.text}`)].join('\n');
+  }
+
+  // 0e) Quick count questions ("شحال من ورشة عندي؟", "combien d'ouvriers ?")
+  const askCount = /(شحال\s+من|كم\s+عدد|عدد\s+ال|combien\s+de|combien\s+d|how\s+many|cuántos|cuantos)/i.test(q);
+  if (askCount && matchedWorkshops.length === 0 && !matchedWorker) {
+    if (/(ورشة|ورش|اوراش|أوراش|chantier|site|workshop|obra)/i.test(q)) {
+      if (lang === 'fr') return `Vous avez ${activeWorkshops.length} chantier(s) actif(s).`;
+      if (lang === 'en') return `You have ${activeWorkshops.length} active workshop(s).`;
+      if (lang === 'es') return `Tienes ${activeWorkshops.length} obra(s) activa(s).`;
+      if (lang === 'ar') return `لديك ${activeWorkshops.length} ورشة نشطة.`;
+      return `عندك ${activeWorkshops.length} أوراش نشيطة.`;
+    }
+    if (/(خدام|عامل|عمال|ouvrier|worker|trabajador)/i.test(q)) {
+      if (lang === 'fr') return `Vous avez ${activeWorkers.length} ouvrier(s) actif(s).`;
+      if (lang === 'en') return `You have ${activeWorkers.length} active worker(s).`;
+      if (lang === 'es') return `Tienes ${activeWorkers.length} trabajador(es) activo(s).`;
+      if (lang === 'ar') return `لديك ${activeWorkers.length} عامل نشط.`;
+      return `عندك ${activeWorkers.length} خدامة نشيطين.`;
+    }
+  }
 
   // 1) Specific workshop (or group of matching apartments/workshops) — FULL structured report
   if (
@@ -781,7 +961,7 @@ export function tryInstantLocalAnswer(
       );
 
     const monthIncome = activeWorkshops.reduce((s, w) => s + w.paidAmount, 0);
-    const monthExpenses = data.expenses.reduce((s, e) => s + e.amount, 0);
+    const monthExpenses = activeExpenses.reduce((s, e) => s + e.amount, 0);
     const netProfit = monthIncome - monthExpenses;
     const totalAgreed = activeWorkshops.reduce((s, w) => s + w.agreedPrice, 0);
     const clientsOwe = activeWorkshops.reduce(
@@ -789,12 +969,12 @@ export function tryInstantLocalAnswer(
       0
     );
     const totalExpectedProfit = activeWorkshops.reduce(
-      (s, w) => s + getWorkshopProfit(w, data.expenses).realProfit,
+      (s, w) => s + getWorkshopProfit(w, activeExpenses).realProfit,
       0
     );
 
     const ranked = activeWorkshops
-      .map((w) => ({ w, pf: getWorkshopProfit(w, data.expenses) }))
+      .map((w) => ({ w, pf: getWorkshopProfit(w, activeExpenses) }))
       .sort((a, b) => b.pf.realProfit - a.pf.realProfit);
     const best = ranked[0];
 
@@ -805,7 +985,7 @@ export function tryInstantLocalAnswer(
       // A) Pure expenses question
       if (askExpenses && !askProfit && !askIncome && !askClientRem && !askBest) {
         const byCat = new Map<string, number>();
-        for (const e of data.expenses) {
+        for (const e of activeExpenses) {
           byCat.set(e.category, (byCat.get(e.category) || 0) + e.amount);
         }
         const topCats = [...byCat.entries()].sort((a, b) => b[1] - a[1]);
@@ -813,35 +993,35 @@ export function tryInstantLocalAnswer(
         if (lang === 'dar') {
           lines.push('مجموع المصاريف');
           lines.push(`• مجموع المصاريف: ${fmtNum(monthExpenses)} ${u}`);
-          lines.push(`• عدد العمليات: ${data.expenses.length}`);
+          lines.push(`• عدد العمليات: ${activeExpenses.length}`);
           for (const [cat, amt] of topCats) {
             lines.push(`• ${cat}: ${fmtNum(amt)} ${u}`);
           }
         } else if (lang === 'ar') {
           lines.push('إجمالي المصاريف');
           lines.push(`• إجمالي المصاريف: ${fmtNum(monthExpenses)} ${u}`);
-          lines.push(`• عدد العمليات: ${data.expenses.length}`);
+          lines.push(`• عدد العمليات: ${activeExpenses.length}`);
           for (const [cat, amt] of topCats) {
             lines.push(`• ${cat}: ${fmtNum(amt)} ${u}`);
           }
         } else if (lang === 'fr') {
           lines.push('Total des dépenses');
           lines.push(`• Total des dépenses : ${fmtNum(monthExpenses)} ${u}`);
-          lines.push(`• Nombre d'opérations : ${data.expenses.length}`);
+          lines.push(`• Nombre d'opérations : ${activeExpenses.length}`);
           for (const [cat, amt] of topCats) {
             lines.push(`• ${cat} : ${fmtNum(amt)} ${u}`);
           }
         } else if (lang === 'es') {
           lines.push('Total de gastos');
           lines.push(`• Total de gastos: ${fmtNum(monthExpenses)} ${u}`);
-          lines.push(`• Operaciones: ${data.expenses.length}`);
+          lines.push(`• Operaciones: ${activeExpenses.length}`);
           for (const [cat, amt] of topCats) {
             lines.push(`• ${cat}: ${fmtNum(amt)} ${u}`);
           }
         } else {
           lines.push('Total Expenses');
           lines.push(`• Total expenses: ${fmtNum(monthExpenses)} ${u}`);
-          lines.push(`• Transactions: ${data.expenses.length}`);
+          lines.push(`• Transactions: ${activeExpenses.length}`);
           for (const [cat, amt] of topCats) {
             lines.push(`• ${cat}: ${fmtNum(amt)} ${u}`);
           }
@@ -1009,7 +1189,7 @@ export function tryInstantLocalAnswer(
 
     // Full expenses report when explicitly requested
     if (askExpenses && !askProfit && !askIncome && !askClientRem && !askBest) {
-      const sortedExp = [...data.expenses].sort((a, b) => (a.date < b.date ? -1 : 1));
+      const sortedExp = [...activeExpenses].sort((a, b) => (a.date < b.date ? -1 : 1));
       if (lang === 'dar') {
         lines.push('تقرير المصاريف الكامل');
         for (const e of sortedExp) {
@@ -1049,7 +1229,7 @@ export function tryInstantLocalAnswer(
       lines.push(askBest && !askProfit ? 'تقرير أحسن ورشة مقارنة بالأوراش الأخرى' : 'تقرير الأرباح والأوراش الكامل');
       lines.push(`• الربح الصافي (المخلص ناقص المصاريف): ${fmtNum(netProfit)} ${u}`);
       lines.push(`• المدخول المخلص: ${fmtNum(monthIncome)} ${u}`);
-      lines.push(`• مجموع المصاريف (${data.expenses.length} عملية): ${fmtNum(monthExpenses)} ${u}`);
+      lines.push(`• مجموع المصاريف (${activeExpenses.length} عملية): ${fmtNum(monthExpenses)} ${u}`);
       lines.push(`• الباقي عند الزبناء: ${fmtNum(clientsOwe)} ${u}`);
       lines.push(`• مجموع الأثمنة المتفق عليها (${activeWorkshops.length} أوراش): ${fmtNum(totalAgreed)} ${u}`);
       lines.push(`• تفاصيل كل ورشة:`);
@@ -1063,7 +1243,7 @@ export function tryInstantLocalAnswer(
       lines.push(askBest && !askProfit ? 'تقرير أفضل ورشة ومقارنة الأوراش' : 'تقرير الأرباح والأوراش الشامل');
       lines.push(`• صافي الربح (المحصل ناقص المصاريف): ${fmtNum(netProfit)} ${u}`);
       lines.push(`• الدخل المحصل: ${fmtNum(monthIncome)} ${u}`);
-      lines.push(`• إجمالي المصاريف (${data.expenses.length} عملية): ${fmtNum(monthExpenses)} ${u}`);
+      lines.push(`• إجمالي المصاريف (${activeExpenses.length} عملية): ${fmtNum(monthExpenses)} ${u}`);
       lines.push(`• المتبقي لدى العملاء: ${fmtNum(clientsOwe)} ${u}`);
       lines.push(`• إجمالي الأسعار المتفق عليها (${activeWorkshops.length} أوراش): ${fmtNum(totalAgreed)} ${u}`);
       lines.push(`• تفاصيل كل ورشة:`);
@@ -1077,7 +1257,7 @@ export function tryInstantLocalAnswer(
       lines.push(askBest && !askProfit ? 'Classement et meilleur chantier' : 'Rapport complet des bénéfices et chantiers');
       lines.push(`• Bénéfice net (encaissé − dépenses) : ${fmtNum(netProfit)} ${u}`);
       lines.push(`• Revenus encaissés : ${fmtNum(monthIncome)} ${u}`);
-      lines.push(`• Total des dépenses (${data.expenses.length}) : ${fmtNum(monthExpenses)} ${u}`);
+      lines.push(`• Total des dépenses (${activeExpenses.length}) : ${fmtNum(monthExpenses)} ${u}`);
       lines.push(`• Reste chez les clients : ${fmtNum(clientsOwe)} ${u}`);
       lines.push(`• Total des devis (${activeWorkshops.length} chantiers) : ${fmtNum(totalAgreed)} ${u}`);
       lines.push(`• Détail par chantier :`);
@@ -1091,7 +1271,7 @@ export function tryInstantLocalAnswer(
       lines.push('Informe completo de beneficios y obras');
       lines.push(`• Beneficio neto (cobrado − gastos): ${fmtNum(netProfit)} ${u}`);
       lines.push(`• Ingresos cobrados: ${fmtNum(monthIncome)} ${u}`);
-      lines.push(`• Total gastos (${data.expenses.length}): ${fmtNum(monthExpenses)} ${u}`);
+      lines.push(`• Total gastos (${activeExpenses.length}): ${fmtNum(monthExpenses)} ${u}`);
       lines.push(`• Pendiente de clientes: ${fmtNum(clientsOwe)} ${u}`);
       lines.push(`• Detalle por obra:`);
       for (const r of ranked) {
@@ -1102,7 +1282,7 @@ export function tryInstantLocalAnswer(
       lines.push('Full Profit & Workshops Report');
       lines.push(`• Net profit (collected − expenses): ${fmtNum(netProfit)} ${u}`);
       lines.push(`• Collected income: ${fmtNum(monthIncome)} ${u}`);
-      lines.push(`• Total expenses (${data.expenses.length}): ${fmtNum(monthExpenses)} ${u}`);
+      lines.push(`• Total expenses (${activeExpenses.length}): ${fmtNum(monthExpenses)} ${u}`);
       lines.push(`• Owed by clients: ${fmtNum(clientsOwe)} ${u}`);
       lines.push(`• Total agreed price (${activeWorkshops.length} sites): ${fmtNum(totalAgreed)} ${u}`);
       lines.push(`• Site breakdown:`);
@@ -1131,6 +1311,8 @@ export function buildSelectiveContext(
 ): Record<string, unknown> {
   const q = normalize(rawQuestion);
   const activeWorkshops = data.workshops.filter((w) => !w.archived && w.status !== 'cancelled');
+  const activeWsIds = new Set(activeWorkshops.map((w) => w.id));
+  const activeExpenses = data.expenses.filter((e) => activeWsIds.has(e.workshopId));
   const activeWorkers = data.workers.filter((w) => !w.archived);
 
   const wsTitleById = new Map<string, string>();
@@ -1165,7 +1347,7 @@ export function buildSelectiveContext(
   }
 
   const mapFullWorkshop = (w: AppData['workshops'][number]) => {
-    const pf = getWorkshopProfit(w, data.expenses);
+    const pf = getWorkshopProfit(w, activeExpenses);
     const doneTasks = w.checklist.filter((c) => c.done).length;
     return {
       id: w.id,
@@ -1192,7 +1374,7 @@ export function buildSelectiveContext(
     ctx.matchedCount = matchedWorkshops.length;
     ctx.workshops = matchedWorkshops.map(mapFullWorkshop);
     const ids = new Set(matchedWorkshops.map((w) => w.id));
-    ctx.expenses = data.expenses
+    ctx.expenses = activeExpenses
       .filter((e) => ids.has(e.workshopId))
       .map((e) => ({
         ws: wsTitleById.get(e.workshopId) || '',
@@ -1205,7 +1387,7 @@ export function buildSelectiveContext(
   } else if (needsWorkshops) {
     const details = activeWorkshops.map(mapFullWorkshop);
     const monthIncome = activeWorkshops.reduce((s, w) => s + w.paidAmount, 0);
-    const monthExpenses = data.expenses.reduce((s, e) => s + e.amount, 0);
+    const monthExpenses = activeExpenses.reduce((s, e) => s + e.amount, 0);
     const netProfit = monthIncome - monthExpenses;
     const clientsOwe = activeWorkshops.reduce(
       (s, w) => s + Math.max(0, w.agreedPrice - w.paidAmount),
@@ -1226,7 +1408,7 @@ export function buildSelectiveContext(
   }
 
   if (needsExpenses && matchedWorkshops.length === 0) {
-    ctx.expenses = data.expenses.map((e) => ({
+    ctx.expenses = activeExpenses.map((e) => ({
       ws: wsTitleById.get(e.workshopId) || '',
       cat: e.category,
       amount: e.amount,

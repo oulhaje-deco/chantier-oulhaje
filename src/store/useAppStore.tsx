@@ -574,6 +574,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Computed real-time alerts
   const alerts = useMemo<ComputedAlert[]>(() => {
+    const ap = data.alertPrefs;
+    if (ap && ap.inApp === false) return [];
     const out: ComputedAlert[] = [];
     const today = todayISO();
     const tomorrowDate = new Date();
@@ -584,7 +586,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       .filter((w) => !w.archived && w.status !== 'cancelled')
       .forEach((ws) => {
         const prog = getWorkshopProgress(ws.checklist).overall;
-        if (ws.startDate === tomorrow && ws.status === 'new') {
+        if ((!ap || ap.notifyTomorrow) && ws.startDate === tomorrow && ws.status === 'new') {
           out.push({
             id: `al-tmr-${ws.id}`,
             level: 'info',
@@ -603,7 +605,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             targetTab: 'workshop_detail',
             workshopId: ws.id,
           });
-        } else if (prog >= 50 && prog < 100 && ws.paidAmount < ws.agreedPrice * 0.5) {
+        } else if ((!ap || ap.notifyUnpaid) && prog >= 50 && prog < 100 && ws.paidAmount < ws.agreedPrice * 0.5) {
           out.push({
             id: `al-50-${ws.id}`,
             level: 'warning',
@@ -614,7 +616,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           });
         }
         const rem = ws.agreedPrice - ws.paidAmount;
-        if ((ws.status === 'completed' || ws.status === 'in_progress') && rem > 0) {
+        if ((!ap || ap.notifyUnpaid) && (ws.status === 'completed' || ws.status === 'in_progress') && rem > 0) {
           const daysPastEnd = daysBetween(ws.endDate, today);
           if (daysPastEnd >= 7) {
             out.push({
@@ -639,41 +641,45 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
 
     // Low stock
-    data.stockItems.forEach((s) => {
-      if (s.quantity <= 0) {
-        out.push({
-          id: `al-stk0-${s.id}`,
-          level: 'danger',
-          category: t.alerts.catStock,
-          message: `${s.name} — ${t.alerts.outOfStock}`,
-          targetTab: 'inventory',
-        });
-      } else if (s.quantity <= s.minThreshold) {
-        out.push({
-          id: `al-stkl-${s.id}`,
-          level: 'warning',
-          category: t.alerts.catStock,
-          message: `${s.name} — ${t.alerts.lowStock} (${s.quantity})`,
-          targetTab: 'inventory',
-        });
-      }
-    });
-
-    // Worker payables
-    data.workers
-      .filter((w) => !w.archived)
-      .forEach((w) => {
-        const st = getWorkerStats(w, data.timeEntries, data.advances, nowMs);
-        if (st.remaining > 100) {
+    if (!ap || ap.notifyLowStock) {
+      data.stockItems.forEach((s) => {
+        if (s.quantity <= 0) {
           out.push({
-            id: `al-wrk-${w.id}`,
-            level: 'info',
-            category: t.alerts.catWorkers,
-            message: `${w.name} — ${t.alerts.workerNeedsPay}`,
-            targetTab: 'workers',
+            id: `al-stk0-${s.id}`,
+            level: 'danger',
+            category: t.alerts.catStock,
+            message: `${s.name} — ${t.alerts.outOfStock}`,
+            targetTab: 'inventory',
+          });
+        } else if (s.quantity <= s.minThreshold) {
+          out.push({
+            id: `al-stkl-${s.id}`,
+            level: 'warning',
+            category: t.alerts.catStock,
+            message: `${s.name} — ${t.alerts.lowStock} (${s.quantity})`,
+            targetTab: 'inventory',
           });
         }
       });
+    }
+
+    // Worker payables
+    if (!ap || ap.notifyWorkerPay) {
+      data.workers
+        .filter((w) => !w.archived)
+        .forEach((w) => {
+          const st = getWorkerStats(w, data.timeEntries, data.advances, nowMs);
+          if (st.remaining > 100) {
+            out.push({
+              id: `al-wrk-${w.id}`,
+              level: 'info',
+              category: t.alerts.catWorkers,
+              message: `${w.name} — ${t.alerts.workerNeedsPay}`,
+              targetTab: 'workers',
+            });
+          }
+        });
+    }
 
     // Calendar conflicts
     const conflicts = findCalendarConflicts(data.workshops);
@@ -688,20 +694,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
 
     // 1-year client follow-up
-    data.clients.forEach((cl) => {
-      const wsList = data.workshops.filter((w) => w.clientId === cl.id);
-      if (!wsList.length) return;
-      const latest = wsList.sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-      if (daysBetween(latest.createdAt, today) >= 365) {
-        out.push({
-          id: `al-1y-${cl.id}`,
-          level: 'info',
-          category: t.alerts.catClients,
-          message: `${cl.name} — ${t.alerts.oneYear}`,
-          targetTab: 'clients',
-        });
-      }
-    });
+    if (!ap || ap.notifyOneYearClient) {
+      data.clients.forEach((cl) => {
+        const wsList = data.workshops.filter((w) => w.clientId === cl.id);
+        if (!wsList.length) return;
+        const latest = wsList.sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+        if (daysBetween(latest.createdAt, today) >= 365) {
+          out.push({
+            id: `al-1y-${cl.id}`,
+            level: 'info',
+            category: t.alerts.catClients,
+            message: `${cl.name} — ${t.alerts.oneYear}`,
+            targetTab: 'clients',
+          });
+        }
+      });
+    }
 
     return out;
   }, [data, nowMs, t]);
@@ -1259,13 +1267,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     (raw: string): { ok: boolean; error?: string } => {
       try {
         const parsed = JSON.parse(raw);
-        const incoming: AppData = parsed.data ? parsed.data : parsed;
+        const incoming: Partial<AppData> = parsed.data ? parsed.data : parsed;
         if (!incoming || !Array.isArray(incoming.workshops)) {
           return { ok: false, error: t.settings.restoreError };
         }
         // Save automatic safety snapshot before overwrite
         localStorage.setItem(PRE_RESTORE_KEY, JSON.stringify(data));
-        setData({ ...INITIAL_SEED_DATA, ...incoming });
+        const safeArr = <T,>(v: unknown, fallback: T[]): T[] => (Array.isArray(v) ? (v as T[]) : fallback);
+        const normalized: AppData = {
+          ...INITIAL_SEED_DATA,
+          ...incoming,
+          workshops: safeArr(incoming.workshops, INITIAL_SEED_DATA.workshops),
+          expenses: safeArr(incoming.expenses, INITIAL_SEED_DATA.expenses),
+          workers: safeArr(incoming.workers, INITIAL_SEED_DATA.workers),
+          timeEntries: safeArr(incoming.timeEntries, INITIAL_SEED_DATA.timeEntries),
+          advances: safeArr(incoming.advances, INITIAL_SEED_DATA.advances),
+          stockItems: safeArr(incoming.stockItems, INITIAL_SEED_DATA.stockItems),
+          stockPurchases: safeArr(incoming.stockPurchases, INITIAL_SEED_DATA.stockPurchases),
+          materialUsages: safeArr(incoming.materialUsages, INITIAL_SEED_DATA.materialUsages),
+          drogueries: safeArr(incoming.drogueries, INITIAL_SEED_DATA.drogueries),
+          drogueriePayments: safeArr(incoming.drogueriePayments, INITIAL_SEED_DATA.drogueriePayments),
+          clients: safeArr(incoming.clients, INITIAL_SEED_DATA.clients),
+          quotes: safeArr(incoming.quotes, INITIAL_SEED_DATA.quotes),
+          invoices: safeArr(incoming.invoices, INITIAL_SEED_DATA.invoices),
+          photos: safeArr(incoming.photos, INITIAL_SEED_DATA.photos),
+          logs: safeArr(incoming.logs, INITIAL_SEED_DATA.logs),
+          reminders: safeArr(incoming.reminders, INITIAL_SEED_DATA.reminders),
+          settings: { ...INITIAL_SEED_DATA.settings, ...(incoming.settings || {}) },
+          rates: { ...INITIAL_SEED_DATA.rates, ...(incoming.rates || {}) },
+          alertPrefs: { ...INITIAL_SEED_DATA.alertPrefs, ...(incoming.alertPrefs || {}) },
+        };
+        setData(normalized);
         logAction('backup', t.settings.backupSection, t.settings.restoreSuccess);
         showToast(t.settings.restoreSuccess);
         return { ok: true };
@@ -1279,6 +1311,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const executeAIAction = useCallback(
     (action: AIProposedAction): string => {
       const p = action.payload;
+      const curSym = prefs.currency === 'EUR' ? '€' : prefs.currency === 'USD' ? '$' : 'DH';
       const fallbackWsId = String(p.workshopId || data.workshops.find((w) => !w.archived)?.id || '');
       if (action.type === 'add_expense') {
         addExpense({
@@ -1292,7 +1325,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           note: String(p.note || t.aiAssistant),
           createdAt: new Date().toISOString(),
         });
-        return `${t.ai.actionDone} (${p.amount || 0} DH)`;
+        return `${t.ai.actionDone} (${p.amount || 0} ${curSym})`;
       }
       if (action.type === 'add_advance') {
         const worker = data.workers.find((w) => w.id === p.personId || w.name === p.personName);
@@ -1307,7 +1340,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           note: String(p.note || t.aiAssistant),
           createdAt: new Date().toISOString(),
         });
-        return `${t.workshops.advanceCol}: ${p.amount || 0} DH — ${worker?.name || p.personName || t.worker}.`;
+        return `${t.workshops.advanceCol}: ${p.amount || 0} ${curSym} — ${worker?.name || p.personName || t.worker}.`;
       }
       if (action.type === 'start_timer') {
         const worker = data.workers.find((w) => w.id === p.personId || w.name === p.personName);
@@ -1399,7 +1432,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       return t.toasts.done;
     },
-    [addAdvance, addExpense, data, recordStockPurchase, startTimer, stopTimer, t, upsertWorkshop]
+    [addAdvance, addExpense, data, prefs.currency, recordStockPurchase, startTimer, stopTimer, t, upsertWorkshop]
   );
 
   const value: AppContextValue = {

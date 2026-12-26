@@ -19,6 +19,9 @@ import {
   Package,
   Scale,
   Timer,
+  Pencil,
+  Check,
+  X,
 } from 'lucide-react';
 import { useApp } from '../store/useAppStore';
 import { Partner, WorkshopStatus } from '../types';
@@ -87,6 +90,10 @@ export const WorkshopDetailView: React.FC = () => {
   const [matReturned, setMatReturned] = useState('0');
   const [matWasted, setMatWasted] = useState('0');
 
+  const [editingFinance, setEditingFinance] = useState(false);
+  const [editAgreed, setEditAgreed] = useState('');
+  const [editPaid, setEditPaid] = useState('');
+
   const [photoRoom, setPhotoRoom] = useState('');
   const [photoStage, setPhotoStage] = useState<'before' | 'during' | 'after'>('after');
   const [photoCat, setPhotoCat] = useState<'painting' | 'decor' | 'marble' | 'wood' | 'iron' | 'other'>('painting');
@@ -114,6 +121,17 @@ export const WorkshopDetailView: React.FC = () => {
   const wsTimers = data.timeEntries.filter((te) => te.workshopId === ws.id);
   const wsMaterials = data.materialUsages.filter((m) => m.workshopId === ws.id);
   const wsPhotos = data.photos.filter((p) => p.workshopId === ws.id);
+
+  const activeWorkers = data.workers.filter((w) => !w.archived);
+  const effectiveTimerWorkerId = activeWorkers.some((w) => w.id === timerWorkerId)
+    ? timerWorkerId
+    : activeWorkers[0]?.id || '';
+  const effectiveMatItemId = data.stockItems.some((s) => s.id === matItemId)
+    ? matItemId
+    : data.stockItems[0]?.id || '';
+  const effectiveExpCat = data.settings.customExpenseCategories.includes(expCat)
+    ? expCat
+    : data.settings.customExpenseCategories[0] || expCat;
 
   const shareTotal = ws.partners.reduce((s, p) => s + p.sharePercent, 0);
   const showMaterials = ws.workshopType !== 'labor_only';
@@ -173,7 +191,7 @@ export const WorkshopDetailView: React.FC = () => {
     addExpense({
       id: uid('exp'),
       workshopId: ws.id,
-      category: expCat,
+      category: effectiveExpCat,
       amount: amt,
       date: todayISO(),
       paidBy:
@@ -211,6 +229,7 @@ export const WorkshopDetailView: React.FC = () => {
       }
     };
     reader.readAsDataURL(file);
+    e.target.value = '';
   };
 
   const BackIcon = dir === 'rtl' ? ArrowRight : ArrowLeft;
@@ -259,16 +278,89 @@ export const WorkshopDetailView: React.FC = () => {
 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{t.workshops.agreedPrice}</p>
-          <p className="text-lg font-bold tabular-nums leading-tight text-slate-900 dark:text-white mt-1">
-            {formatMoney(ws.agreedPrice, currency, hideNumbers)}
-          </p>
+          <div className="flex items-center justify-between gap-1">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{t.workshops.agreedPrice}</p>
+            {ws.status !== 'settled' && !editingFinance && (
+              <button
+                type="button"
+                aria-label={t.edit}
+                title={t.edit}
+                onClick={() => {
+                  setEditAgreed(String(ws.agreedPrice));
+                  setEditPaid(String(ws.paidAmount));
+                  setEditingFinance(true);
+                }}
+                className="p-1 rounded text-slate-400 hover:text-[#0F4C5C] dark:hover:text-cyan-400"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          {editingFinance ? (
+            <input
+              type="number"
+              min="0"
+              value={editAgreed}
+              onChange={(e) => setEditAgreed(e.target.value)}
+              className="mt-1 w-full min-h-[34px] px-2 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-bold tabular-nums"
+            />
+          ) : (
+            <p className="text-lg font-bold tabular-nums leading-tight text-slate-900 dark:text-white mt-1">
+              {formatMoney(ws.agreedPrice, currency, hideNumbers)}
+            </p>
+          )}
         </div>
         <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{t.paid} / {t.remaining}</p>
-          <p className="text-lg font-bold tabular-nums leading-tight text-amber-600 dark:text-amber-400 mt-1">
-            {formatMoney(ws.paidAmount, currency, hideNumbers)}
-          </p>
+          <div className="flex items-center justify-between gap-1">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{t.paid} / {t.remaining}</p>
+            {editingFinance && (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  aria-label={t.save}
+                  title={t.save}
+                  onClick={() => {
+                    upsertWorkshop({
+                      ...ws,
+                      agreedPrice: Math.max(0, Number(editAgreed) || 0),
+                      paidAmount: Math.max(0, Number(editPaid) || 0),
+                    });
+                    setEditingFinance(false);
+                  }}
+                  className="p-1 rounded text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={t.cancel}
+                  title={t.cancel}
+                  onClick={() => setEditingFinance(false)}
+                  className="p-1 rounded text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+          {editingFinance ? (
+            <input
+              type="number"
+              min="0"
+              value={editPaid}
+              onChange={(e) => setEditPaid(e.target.value)}
+              className="mt-1 w-full min-h-[34px] px-2 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-bold tabular-nums"
+            />
+          ) : (
+            <>
+              <p className="text-lg font-bold tabular-nums leading-tight text-amber-600 dark:text-amber-400 mt-1">
+                {formatMoney(ws.paidAmount, currency, hideNumbers)}
+              </p>
+              <p className="text-xs tabular-nums text-slate-500 dark:text-slate-400 mt-0.5">
+                {t.remaining}: {formatMoney(Math.max(0, pf.clientRemaining), currency, hideNumbers)}
+              </p>
+            </>
+          )}
         </div>
         <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{t.workshops.totalExpenses}</p>
@@ -543,12 +635,13 @@ export const WorkshopDetailView: React.FC = () => {
                   <th className="text-start p-3 font-medium">{t.workshops.profitShare}</th>
                   <th className="text-start p-3 font-medium">{t.workshops.advanceCol}</th>
                   <th className="text-start p-3 font-medium">{t.remaining}</th>
+                  {!ws.partnersLocked && <th className="text-end p-3"></th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {settlement.rows.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="p-6 text-center text-[13px] text-slate-500 dark:text-slate-400">
+                    <td colSpan={ws.partnersLocked ? 6 : 7} className="p-6 text-center text-[13px] text-slate-500 dark:text-slate-400">
                       {t.workshops.soloWorkshop}
                     </td>
                   </tr>
@@ -573,6 +666,29 @@ export const WorkshopDetailView: React.FC = () => {
                       >
                         {formatMoney(r.balance, currency, hideNumbers)}
                       </td>
+                      {!ws.partnersLocked && (
+                        <td className="p-3 text-end">
+                          <button
+                            type="button"
+                            aria-label={t.delete}
+                            title={t.delete}
+                            onClick={() =>
+                              requestConfirm({
+                                title: t.delete,
+                                message: r.partner.name,
+                                onConfirm: () =>
+                                  upsertWorkshop({
+                                    ...ws,
+                                    partners: ws.partners.filter((p) => p.id !== r.partner.id),
+                                  }),
+                              })
+                            }
+                            className="p-1 text-slate-400 hover:text-red-600"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   ))
                 )}
@@ -587,10 +703,12 @@ export const WorkshopDetailView: React.FC = () => {
         <div className="space-y-4">
           <form
             onSubmit={handleAddExpense}
-            className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 grid grid-cols-1 sm:grid-cols-5 gap-2"
+            className={`rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 grid grid-cols-1 gap-2 ${
+              expSource === 'partner_pocket' ? 'sm:grid-cols-6' : 'sm:grid-cols-5'
+            }`}
           >
             <select
-              value={expCat}
+              value={effectiveExpCat}
               onChange={(e) => setExpCat(e.target.value)}
               className="min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
             >
@@ -600,6 +718,7 @@ export const WorkshopDetailView: React.FC = () => {
             </select>
             <input
               type="number"
+              min="1"
               required
               value={expAmt}
               onChange={(e) => setExpAmt(e.target.value)}
@@ -614,7 +733,7 @@ export const WorkshopDetailView: React.FC = () => {
               <option value="workshop_box">{t.expenseSource.workshop_box}</option>
               <option value="partner_pocket">{t.expenseSource.partner_pocket}</option>
             </select>
-            {expSource === 'partner_pocket' ? (
+            {expSource === 'partner_pocket' && (
               <select
                 value={expPartnerId}
                 onChange={(e) => setExpPartnerId(e.target.value)}
@@ -625,14 +744,13 @@ export const WorkshopDetailView: React.FC = () => {
                   <option key={p.id} value={p.id}>{p.name}</option>
                 ))}
               </select>
-            ) : (
-              <input
-                value={expNote}
-                onChange={(e) => setExpNote(e.target.value)}
-                placeholder={t.note}
-                className="min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
-              />
             )}
+            <input
+              value={expNote}
+              onChange={(e) => setExpNote(e.target.value)}
+              placeholder={t.note}
+              className="min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
+            />
             <button
               type="submit"
               className="min-h-[40px] rounded-lg bg-[#0F4C5C] text-white text-[13px] font-semibold"
@@ -684,25 +802,24 @@ export const WorkshopDetailView: React.FC = () => {
         <div className="space-y-4">
           <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 flex flex-col sm:flex-row gap-2">
             <select
-              value={timerWorkerId}
+              value={effectiveTimerWorkerId}
               onChange={(e) => setTimerWorkerId(e.target.value)}
               className="flex-1 min-h-[42px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
             >
-              {data.workers
-                .filter((w) => !w.archived)
-                .map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name} ({t.trade[w.trade]})
-                  </option>
-                ))}
+              {activeWorkers.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name} ({t.trade[w.trade]})
+                </option>
+              ))}
             </select>
             <button
               type="button"
+              disabled={!effectiveTimerWorkerId}
               onClick={() => {
-                const w = data.workers.find((x) => x.id === timerWorkerId);
+                const w = activeWorkers.find((x) => x.id === effectiveTimerWorkerId);
                 if (w) startTimer(ws.id, 'worker', w.id, w.name);
               }}
-              className="min-h-[42px] px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[13px] font-semibold flex items-center justify-center gap-2"
+              className="min-h-[42px] px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[13px] font-semibold flex items-center justify-center gap-2"
             >
               <Play className="w-4 h-4" />
               <span>{t.workshops.startTimerBtn}</span>
@@ -742,6 +859,8 @@ export const WorkshopDetailView: React.FC = () => {
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
+                            aria-label={te.status === 'running' ? 'Pause' : 'Resume'}
+                            title={te.status === 'running' ? 'Pause' : 'Resume'}
                             onClick={() => togglePauseTimer(te.id)}
                             className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300"
                           >
@@ -749,6 +868,8 @@ export const WorkshopDetailView: React.FC = () => {
                           </button>
                           <button
                             type="button"
+                            aria-label="Stop"
+                            title="Stop"
                             onClick={() => stopTimer(te.id)}
                             className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg bg-red-100 dark:bg-red-950/60 text-red-600 dark:text-red-300"
                           >
@@ -837,9 +958,9 @@ export const WorkshopDetailView: React.FC = () => {
 
       {tab === 'materials' && showMaterials && (
         <div className="space-y-4">
-          <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 grid grid-cols-1 sm:grid-cols-5 gap-2">
+          <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 grid grid-cols-1 sm:grid-cols-6 gap-2">
             <select
-              value={matItemId}
+              value={effectiveMatItemId}
               onChange={(e) => setMatItemId(e.target.value)}
               className="sm:col-span-2 min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
             >
@@ -851,6 +972,8 @@ export const WorkshopDetailView: React.FC = () => {
             </select>
             <input
               type="number"
+              min="0.1"
+              step="any"
               value={matQty}
               onChange={(e) => setMatQty(e.target.value)}
               placeholder={t.workshops.delivered}
@@ -858,19 +981,32 @@ export const WorkshopDetailView: React.FC = () => {
             />
             <input
               type="number"
+              min="0"
+              step="any"
               value={matReturned}
               onChange={(e) => setMatReturned(e.target.value)}
               placeholder={t.workshops.returned}
               className="min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums"
             />
+            <input
+              type="number"
+              min="0"
+              step="any"
+              value={matWasted}
+              onChange={(e) => setMatWasted(e.target.value)}
+              placeholder={t.workshops.wasted}
+              className="min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums"
+            />
             <button
               type="button"
+              disabled={!effectiveMatItemId || (Number(matQty) || 0) <= 0}
               onClick={() => {
-                const item = data.stockItems.find((s) => s.id === matItemId);
+                const item = data.stockItems.find((s) => s.id === effectiveMatItemId);
                 if (!item) return;
                 const dQty = Number(matQty) || 0;
-                const rQty = Number(matReturned) || 0;
-                const wQty = Number(matWasted) || 0;
+                if (dQty <= 0) return;
+                const rQty = Math.max(0, Number(matReturned) || 0);
+                const wQty = Math.max(0, Number(matWasted) || 0);
                 distributeMaterialToWorkshop({
                   workshopId: ws.id,
                   stockItemId: item.id,
@@ -886,7 +1022,7 @@ export const WorkshopDetailView: React.FC = () => {
                 setMatWasted('0');
                 setMatReturned('0');
               }}
-              className="min-h-[40px] rounded-lg bg-[#0F4C5C] text-white text-[13px] font-semibold"
+              className="min-h-[40px] rounded-lg bg-[#0F4C5C] disabled:opacity-50 text-white text-[13px] font-semibold"
             >
               {t.workshops.distributeBtn}
             </button>

@@ -94,13 +94,47 @@ function blobToBase64(blob: Blob): Promise<string> {
 }
 
 async function safeParseJson(resp: Response): Promise<Record<string, unknown>> {
+  const contentType = resp.headers.get('content-type') || '';
   const text = await resp.text();
   if (!text) return {};
-  try {
-    return JSON.parse(text) as Record<string, unknown>;
-  } catch {
-    return { error: text.slice(0, 200) };
+  const trimmed = text.trim();
+  if (!contentType.includes('application/json') && (trimmed.startsWith('<') || contentType.includes('text/html'))) {
+    return {};
   }
+  try {
+    return JSON.parse(trimmed) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
+function localizedApiError(
+  status: number,
+  json: Record<string, unknown>,
+  replyLang: LanguageCode,
+  fallback: string
+): string {
+  if (typeof json.error === 'string' && json.error.trim() && !json.error.trim().startsWith('<')) {
+    return json.error.trim();
+  }
+  if (status === 404 || status === 503) {
+    switch (replyLang) {
+      case 'fr':
+        return 'Le service IA n’est pas disponible sur ce serveur pour le moment.';
+      case 'en':
+        return 'The AI service is not available on this server right now.';
+      case 'es':
+        return 'El servicio de IA no está disponible en este servidor por ahora.';
+      case 'ar':
+        return 'خدمة المساعد الذكي غير مهيأة على الخادم حالياً.';
+      case 'zgh':
+        return 'Tanafut n umallal ur telli da tura.';
+      case 'dar':
+      default:
+        return 'المساعد الذكي ما مفعّلش فهاد السيرفر دابا.';
+    }
+  }
+  return fallback;
 }
 
 function formatSeconds(sec: number): string {
@@ -980,9 +1014,7 @@ export const AIAssistantDrawer: React.FC = () => {
 
         if (!resp.ok || !resp.body) {
           const json = await safeParseJson(resp);
-          throw new Error(
-            typeof json.error === 'string' && json.error ? json.error : t.ai.connectionError
-          );
+          throw new Error(localizedApiError(resp.status, json, replyLang, t.ai.connectionError));
         }
 
         const reader = resp.body.getReader();
@@ -1100,9 +1132,7 @@ export const AIAssistantDrawer: React.FC = () => {
         });
         const json = await safeParseJson(resp);
         if (!resp.ok) {
-          throw new Error(
-            typeof json.error === 'string' && json.error ? json.error : t.ai.connectionError
-          );
+          throw new Error(localizedApiError(resp.status, json, conversationLangRef.current || lang, t.ai.connectionError));
         }
         const transcript = typeof json.text === 'string' ? json.text.trim() : '';
         if (!transcript) {

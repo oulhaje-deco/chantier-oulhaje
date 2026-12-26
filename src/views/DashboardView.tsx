@@ -23,10 +23,12 @@ export const DashboardView: React.FC = () => {
   const { data, t, currency, hideNumbers, setActiveTab, openWorkshop, alerts, nowMs } = useApp();
 
   const activeWorkshops = data.workshops.filter((w) => !w.archived && w.status !== 'cancelled');
+  const activeWsIds = new Set(activeWorkshops.map((w) => w.id));
+  const activeExpenses = data.expenses.filter((e) => activeWsIds.has(e.workshopId));
   const runningCount = activeWorkshops.filter((w) => w.status === 'in_progress' || w.status === 'new').length;
 
   const monthIncome = activeWorkshops.reduce((s, w) => s + w.paidAmount, 0);
-  const monthExpenses = data.expenses.reduce((s, e) => s + e.amount, 0);
+  const monthExpenses = activeExpenses.reduce((s, e) => s + e.amount, 0);
   const netProfit = monthIncome - monthExpenses;
   const clientsOwe = activeWorkshops.reduce((s, w) => s + Math.max(0, w.agreedPrice - w.paidAmount), 0);
 
@@ -35,12 +37,12 @@ export const DashboardView: React.FC = () => {
     .reduce((s, w) => s + Math.max(0, getWorkerStats(w, data.timeEntries, data.advances, nowMs).remaining), 0);
 
   const owedToPartners = activeWorkshops.reduce((sum, ws) => {
-    const st = getPartnershipSettlement(ws, data.expenses, data.advances);
+    const st = getPartnershipSettlement(ws, activeExpenses, data.advances);
     return sum + st.rows.reduce((ps, r) => ps + Math.max(0, r.balance), 0);
   }, 0);
 
   const ranked = activeWorkshops
-    .map((ws) => ({ ws, profit: getWorkshopProfit(ws, data.expenses).realProfit }))
+    .map((ws) => ({ ws, profit: getWorkshopProfit(ws, activeExpenses).realProfit }))
     .sort((a, b) => b.profit - a.profit);
   const best = ranked[0];
   const worst = ranked.length > 1 ? ranked[ranked.length - 1] : undefined;
@@ -110,7 +112,7 @@ export const DashboardView: React.FC = () => {
           <p className="text-xl sm:text-2xl font-bold text-red-600 dark:text-red-400 mt-1.5 tabular-nums leading-tight">
             {formatMoney(monthExpenses, currency, hideNumbers)}
           </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 tabular-nums">{data.expenses.length} {t.expenses}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 tabular-nums">{activeExpenses.length} {t.expenses}</p>
         </div>
 
         <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
@@ -216,10 +218,13 @@ export const DashboardView: React.FC = () => {
             </button>
           </div>
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {activeWorkshops.slice(0, 5).map((ws) => {
-              const pf = getWorkshopProfit(ws, data.expenses);
-              const prog = getWorkshopProgress(ws.checklist).overall;
-              return (
+            {activeWorkshops.length === 0 ? (
+              <p className="p-6 text-center text-[13px] text-slate-500 dark:text-slate-400">{t.empty}</p>
+            ) : (
+              activeWorkshops.slice(0, 5).map((ws) => {
+                const pf = getWorkshopProfit(ws, activeExpenses);
+                const prog = getWorkshopProgress(ws.checklist).overall;
+                return (
                 <button
                   key={ws.id}
                   type="button"
@@ -255,7 +260,8 @@ export const DashboardView: React.FC = () => {
                   </div>
                 </button>
               );
-            })}
+              })
+            )}
           </div>
         </div>
 

@@ -22,6 +22,13 @@ export const InventoryView: React.FC = () => {
   const [buyTotal, setBuyTotal] = useState('');
   const [buyPaidNow, setBuyPaidNow] = useState(false);
 
+  const effectiveBuyItemId = data.stockItems.some((s) => s.id === buyItemId)
+    ? buyItemId
+    : data.stockItems[0]?.id || '';
+  const effectiveBuyDrgId = data.drogueries.some((d) => d.id === buyDrgId)
+    ? buyDrgId
+    : data.drogueries[0]?.id || '';
+
   const handleAddItem = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
@@ -30,9 +37,9 @@ export const InventoryView: React.FC = () => {
       name: name.trim(),
       category: cat,
       unit,
-      unitPrice: Number(price) || 0,
-      quantity: Number(qty) || 0,
-      minThreshold: Number(minT) || 2,
+      unitPrice: Math.max(0, Number(price) || 0),
+      quantity: Math.max(0, Number(qty) || 0),
+      minThreshold: Math.max(0, Number(minT) || 0),
       createdAt: todayISO(),
     };
     upsertStockItem(item);
@@ -43,11 +50,12 @@ export const InventoryView: React.FC = () => {
 
   const handleBuy = (e: React.FormEvent) => {
     e.preventDefault();
-    const item = data.stockItems.find((s) => s.id === buyItemId);
-    const drg = data.drogueries.find((d) => d.id === buyDrgId);
+    const item = data.stockItems.find((s) => s.id === effectiveBuyItemId);
+    const drg = data.drogueries.find((d) => d.id === effectiveBuyDrgId);
     if (!item || !drg) return;
-    const q = Number(buyQty) || 1;
-    const total = Number(buyTotal) || q * item.unitPrice;
+    const q = Number(buyQty) || 0;
+    if (q <= 0) return;
+    const total = Math.max(0, Number(buyTotal) || q * item.unitPrice);
     recordStockPurchase({
       stockItemId: item.id,
       stockItemName: item.name,
@@ -70,7 +78,7 @@ export const InventoryView: React.FC = () => {
       {/* Add new SKU */}
       <form
         onSubmit={handleAddItem}
-        className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 grid grid-cols-2 sm:grid-cols-6 gap-2.5"
+        className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 grid grid-cols-2 sm:grid-cols-7 gap-2.5"
       >
         <input required value={name} onChange={(e) => setName(e.target.value)} placeholder={t.inventory.itemName} className="col-span-2 sm:col-span-2 min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
         <select value={unit} onChange={(e) => setUnit(e.target.value as StockUnit)} className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
@@ -79,8 +87,9 @@ export const InventoryView: React.FC = () => {
           <option value="bucket">{t.unit.bucket}</option>
           <option value="pack">{t.unit.pack}</option>
         </select>
-        <input type="number" value={price} onChange={(e) => setPrice(e.target.value)} placeholder={t.unitPrice} className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums" />
-        <input type="number" value={qty} onChange={(e) => setQty(e.target.value)} placeholder={t.inventory.qtyLabel} className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums" />
+        <input type="number" min="0" value={price} onChange={(e) => setPrice(e.target.value)} placeholder={t.unitPrice} className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums" />
+        <input type="number" min="0" value={qty} onChange={(e) => setQty(e.target.value)} placeholder={t.inventory.qtyLabel} className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums" />
+        <input type="number" min="0" value={minT} onChange={(e) => setMinT(e.target.value)} placeholder="Min" className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums" />
         <button type="submit" className="col-span-2 sm:col-span-1 min-h-[40px] rounded-lg bg-[#0F4C5C] text-white text-[13px] font-semibold flex items-center justify-center gap-1">
           <Plus className="w-4 h-4" />
           <span>{t.add}</span>
@@ -94,15 +103,15 @@ export const InventoryView: React.FC = () => {
       >
         <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">{t.inventory.purchaseTitle}</p>
         <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
-          <select value={buyItemId} onChange={(e) => setBuyItemId(e.target.value)} className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+          <select value={effectiveBuyItemId} onChange={(e) => setBuyItemId(e.target.value)} className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
             {data.stockItems.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
-          <select value={buyDrgId} onChange={(e) => setBuyDrgId(e.target.value)} className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+          <select value={effectiveBuyDrgId} onChange={(e) => setBuyDrgId(e.target.value)} className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
             {data.drogueries.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
-          <input type="number" value={buyQty} onChange={(e) => setBuyQty(e.target.value)} placeholder={t.inventory.qtyLabel} className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums" />
-          <input type="number" value={buyTotal} onChange={(e) => setBuyTotal(e.target.value)} placeholder={t.total} className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums" />
-          <button type="submit" className="min-h-[40px] rounded-lg bg-emerald-600 text-white text-[13px] font-semibold">{t.inventory.recordPurchase}</button>
+          <input type="number" min="0.1" step="any" value={buyQty} onChange={(e) => setBuyQty(e.target.value)} placeholder={t.inventory.qtyLabel} className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums" />
+          <input type="number" min="0" value={buyTotal} onChange={(e) => setBuyTotal(e.target.value)} placeholder={t.total} className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums" />
+          <button type="submit" disabled={!effectiveBuyItemId || !effectiveBuyDrgId} className="min-h-[40px] rounded-lg bg-emerald-600 disabled:opacity-50 text-white text-[13px] font-semibold">{t.inventory.recordPurchase}</button>
         </div>
         <label className="inline-flex items-center gap-2 text-[13px] text-slate-600 dark:text-slate-300">
           <input type="checkbox" checked={buyPaidNow} onChange={(e) => setBuyPaidNow(e.target.checked)} />
@@ -167,6 +176,10 @@ export const DrogueriesView: React.FC = () => {
   const [payAmt, setPayAmt] = useState('');
   const [payMethod, setPayMethod] = useState<'cash' | 'transfer'>('cash');
 
+  const effectivePayDrgId = data.drogueries.some((d) => d.id === payDrgId)
+    ? payDrgId
+    : data.drogueries[0]?.id || '';
+
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
@@ -185,9 +198,9 @@ export const DrogueriesView: React.FC = () => {
   const handlePay = (e: React.FormEvent) => {
     e.preventDefault();
     const num = Number(payAmt);
-    if (!num || !payDrgId) return;
+    if (!num || num <= 0 || !effectivePayDrgId) return;
     recordDrogueriePayment({
-      droguerieId: payDrgId,
+      droguerieId: effectivePayDrgId,
       amount: num,
       date: todayISO(),
       method: payMethod,
@@ -208,15 +221,15 @@ export const DrogueriesView: React.FC = () => {
         </form>
 
         <form onSubmit={handlePay} className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 grid grid-cols-1 sm:grid-cols-4 gap-2">
-          <select value={payDrgId} onChange={(e) => setPayDrgId(e.target.value)} className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+          <select value={effectivePayDrgId} onChange={(e) => setPayDrgId(e.target.value)} className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
             {data.drogueries.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
-          <input required type="number" value={payAmt} onChange={(e) => setPayAmt(e.target.value)} placeholder={t.amount} className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums" />
+          <input required min="1" type="number" value={payAmt} onChange={(e) => setPayAmt(e.target.value)} placeholder={t.amount} className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums" />
           <select value={payMethod} onChange={(e) => setPayMethod(e.target.value as 'cash' | 'transfer')} className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
             <option value="cash">{t.inventory.cash}</option>
             <option value="transfer">{t.inventory.transfer}</option>
           </select>
-          <button type="submit" className="min-h-[40px] rounded-lg bg-emerald-600 text-white text-[13px] font-semibold">{t.inventory.recordPayment}</button>
+          <button type="submit" disabled={!effectivePayDrgId} className="min-h-[40px] rounded-lg bg-emerald-600 disabled:opacity-50 text-white text-[13px] font-semibold">{t.inventory.recordPayment}</button>
         </form>
       </div>
 

@@ -71,8 +71,16 @@ export const ClientsView: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        {filtered.length === 0 && (
+          <div className="col-span-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+            {t.empty}
+          </div>
+        )}
         {filtered.map((cl) => {
-          const clientWs = data.workshops.filter((w) => w.clientId === cl.id || w.clientPhone === cl.phone);
+          const clientPhone = cl.phone.trim();
+          const clientWs = data.workshops.filter(
+            (w) => w.clientId === cl.id || (clientPhone !== '' && w.clientPhone.trim() === clientPhone)
+          );
           const totalPaid = clientWs.reduce((s, w) => s + w.paidAmount, 0);
           const totalRemaining = clientWs.reduce((s, w) => s + Math.max(0, w.agreedPrice - w.paidAmount), 0);
           const latest = [...clientWs].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
@@ -91,6 +99,8 @@ export const ClientsView: React.FC = () => {
                 </div>
                 <button
                   type="button"
+                  aria-label={t.delete}
+                  title={t.delete}
                   onClick={() =>
                     requestConfirm({
                       title: t.delete,

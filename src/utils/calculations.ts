@@ -148,13 +148,17 @@ export function getPartnershipSettlement(
     }, {} as Record<string, number>);
 
   const partners = workshop.partners;
+  const manualOutOfPocketTotal = partners.reduce(
+    (s, p) => s + (p.outOfPocket || 0),
+    0
+  );
   const partnerOutOfPocketTotal = partners.reduce(
     (s, p) => s + (p.outOfPocket || 0) + (partnerOutOfPocketFromExpenses[p.id] || 0),
     0
   );
 
-  // Use agreedPrice for full theoretical profit or paidAmount for collected cash
-  const distributableProfit = workshop.agreedPrice - totalExpenses - partnerOutOfPocketTotal;
+  // totalExpenses already includes partner_pocket expense lines, so only subtract manualOutOfPocketTotal
+  const distributableProfit = workshop.agreedPrice - totalExpenses - manualOutOfPocketTotal;
 
   const rows = partners.map((p) => {
     const outOfPocket = (p.outOfPocket || 0) + (partnerOutOfPocketFromExpenses[p.id] || 0);
