@@ -422,12 +422,24 @@ export interface AIProposedAction {
   payload: Record<string, string | number | boolean | undefined>;
 }
 
+export type UserRole = 'owner' | 'worker';
+
+export interface AICard {
+  label: string;
+  value: string;
+  tone?: 'default' | 'good' | 'warn' | 'bad';
+}
+
 export interface AIMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
   timestamp: string;
   replyLang?: LanguageCode;
+  cards?: AICard[];
+  sourceLabel?: string;
+  isGeneralAdvice?: boolean;
   proposedAction?: AIProposedAction;
   executed?: boolean;
 }
+

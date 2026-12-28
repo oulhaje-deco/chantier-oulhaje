@@ -6,6 +6,7 @@ import {
   LanguageCode,
   NavTab,
   ThemeMode,
+  UserRole,
   AIProposedAction,
   Workshop,
   Expense,
@@ -23,6 +24,7 @@ import {
   TimeEntry,
 } from '../types';
 import { INITIAL_SEED_DATA } from '../data/seedData';
+import { CentralDataSnapshot, computeCentralSnapshot } from './centralStore';
 import { I18N, getDirection, tLabel } from '../i18n';
 import {
   daysBetween,
@@ -58,6 +60,7 @@ interface UIPrefs {
   theme: ThemeMode;
   currency: CurrencyCode;
   hideNumbers: boolean;
+  userRole: UserRole;
 }
 
 interface PinRequest {
@@ -84,6 +87,7 @@ export interface ComputedAlert {
 
 interface AppContextValue {
   data: AppData;
+  centralSnapshot: CentralDataSnapshot;
   setData: React.Dispatch<React.SetStateAction<AppData>>;
   lang: LanguageCode;
   setLang: (l: LanguageCode) => void;
@@ -95,6 +99,8 @@ interface AppContextValue {
   setCurrency: (c: CurrencyCode) => void;
   hideNumbers: boolean;
   requestToggleHideNumbers: () => void;
+  userRole: UserRole;
+  requestSwitchRole: (next: UserRole) => void;
   isLocked: boolean;
   unlockApp: () => void;
   lockApp: () => void;
@@ -157,9 +163,30 @@ function loadInitialData(): AppData {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return INITIAL_SEED_DATA;
-    const parsed = JSON.parse(raw) as AppData;
+    const parsed = JSON.parse(raw) as Partial<AppData>;
     if (!parsed || !Array.isArray(parsed.workshops)) return INITIAL_SEED_DATA;
-    return { ...INITIAL_SEED_DATA, ...parsed };
+
+    const merged: AppData = {
+      ...INITIAL_SEED_DATA,
+      ...parsed,
+      workshops: Array.isArray(parsed.workshops) ? parsed.workshops : INITIAL_SEED_DATA.workshops,
+      expenses: Array.isArray(parsed.expenses) ? parsed.expenses : INITIAL_SEED_DATA.expenses,
+      workers: Array.isArray(parsed.workers) ? parsed.workers : INITIAL_SEED_DATA.workers,
+      stockItems: Array.isArray(parsed.stockItems) ? parsed.stockItems : INITIAL_SEED_DATA.stockItems,
+      clients: Array.isArray(parsed.clients) ? parsed.clients : INITIAL_SEED_DATA.clients,
+      drogueries: Array.isArray(parsed.drogueries) ? parsed.drogueries : INITIAL_SEED_DATA.drogueries,
+    };
+
+    // Recover automatically if a previous corrupted/empty session wiped all core tables
+    const isCompletelyEmpty =
+      merged.workshops.length === 0 &&
+      merged.workers.length === 0 &&
+      merged.stockItems.length === 0 &&
+      merged.expenses.length === 0 &&
+      merged.clients.length === 0;
+    if (isCompletelyEmpty) return INITIAL_SEED_DATA;
+
+    return merged;
   } catch {
     return INITIAL_SEED_DATA;
   }
@@ -168,10 +195,10 @@ function loadInitialData(): AppData {
 function loadInitialPrefs(): UIPrefs {
   try {
     const raw = localStorage.getItem(PREFS_KEY);
-    if (!raw) return { lang: 'dar', theme: 'light', currency: 'MAD', hideNumbers: false };
-    return { lang: 'dar', theme: 'light', currency: 'MAD', hideNumbers: false, ...JSON.parse(raw) };
+    if (!raw) return { lang: 'dar', theme: 'light', currency: 'MAD', hideNumbers: false, userRole: 'owner' };
+    return { lang: 'dar', theme: 'light', currency: 'MAD', hideNumbers: false, userRole: 'owner', ...JSON.parse(raw) };
   } catch {
-    return { lang: 'dar', theme: 'light', currency: 'MAD', hideNumbers: false };
+    return { lang: 'dar', theme: 'light', currency: 'MAD', hideNumbers: false, userRole: 'owner' };
   }
 }
 
@@ -191,6 +218,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
   const [nowMs, setNowMs] = useState<number>(Date.now());
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const centralSnapshot = useMemo(() => computeCentralSnapshot(data, nowMs), [data, nowMs]);
 
   const showToast = useCallback((msg: string, durationMs = 3200) => {
     if (toastTimerRef.current) {
@@ -1469,6 +1497,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setCurrency: (currency) => setPrefs((p) => ({ ...p, currency })),
     hideNumbers: prefs.hideNumbers,
     requestToggleHideNumbers,
+    userRole: prefs.userRole || 'owner',
+    requestSwitchRole: (next: UserRole) => {
+      if (next === 'owner' && prefs.userRole === 'worker' && data.settings.pinEnabled) {
+        requestPin('الرمز السري — وضع المالك', () => {
+          setPrefs((prev) => ({ ...prev, userRole: 'owner' }));
+        });
+        return;
+      }
+      if (next === 'worker') {
+        setAiOpen(false);
+      }
+      setPrefs((prev) => ({ ...prev, userRole: next }));
+    },
     isLocked,
     unlockApp: () => setIsLocked(false),
     lockApp: () => setIsLocked(true),
@@ -1493,6 +1534,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     logAction,
     alerts,
     nowMs,
+    centralSnapshot,
     upsertWorkshop,
     archiveWorkshop,
     deleteWorkshop,

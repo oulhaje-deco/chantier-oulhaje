@@ -13,41 +13,22 @@ import {
 import { useApp } from '../store/useAppStore';
 import {
   formatMoney,
-  getPartnershipSettlement,
-  getWorkerStats,
   getWorkshopProfit,
   getWorkshopProgress,
 } from '../utils/calculations';
 
 export const DashboardView: React.FC = () => {
-  const { data, t, currency, hideNumbers, setActiveTab, openWorkshop, alerts, nowMs } = useApp();
+  const { data, centralSnapshot, t, currency, hideNumbers, setActiveTab, openWorkshop, alerts } = useApp();
 
-  const activeWorkshops = data.workshops.filter((w) => !w.archived && w.status !== 'cancelled');
-  const activeWsIds = new Set(activeWorkshops.map((w) => w.id));
-  const activeExpenses = data.expenses.filter((e) => activeWsIds.has(e.workshopId));
-  const runningCount = activeWorkshops.filter((w) => w.status === 'in_progress' || w.status === 'new').length;
-
-  const monthIncome = activeWorkshops.reduce((s, w) => s + w.paidAmount, 0);
-  const monthExpenses = activeExpenses.reduce((s, e) => s + e.amount, 0);
-  const netProfit = monthIncome - monthExpenses;
-  const clientsOwe = activeWorkshops.reduce((s, w) => s + Math.max(0, w.agreedPrice - w.paidAmount), 0);
-
-  const owedToWorkers = data.workers
-    .filter((w) => !w.archived)
-    .reduce((s, w) => s + Math.max(0, getWorkerStats(w, data.timeEntries, data.advances, nowMs).remaining), 0);
-
-  const owedToPartners = activeWorkshops.reduce((sum, ws) => {
-    const st = getPartnershipSettlement(ws, activeExpenses, data.advances);
-    return sum + st.rows.reduce((ps, r) => ps + Math.max(0, r.balance), 0);
-  }, 0);
-
-  const ranked = activeWorkshops
-    .map((ws) => ({ ws, profit: getWorkshopProfit(ws, activeExpenses).realProfit }))
-    .sort((a, b) => b.profit - a.profit);
-  const best = ranked[0];
-  const worst = ranked.length > 1 ? ranked[ranked.length - 1] : undefined;
-
-  const liveTimers = data.timeEntries.filter((te) => te.status === 'running').length;
+  const { activeWorkshops, activeExpenses, bestWorkshop: best, worstWorkshop: worst } = centralSnapshot;
+  const runningCount = centralSnapshot.counts.runningWorkshopsCount;
+  const monthIncome = centralSnapshot.cashbox.totalIncome;
+  const monthExpenses = centralSnapshot.cashbox.totalExpenses;
+  const netProfit = centralSnapshot.cashbox.netProfit;
+  const clientsOwe = centralSnapshot.debts.clientsOwe;
+  const owedToWorkers = centralSnapshot.debts.workersOwe;
+  const owedToPartners = centralSnapshot.debts.partnersOwe;
+  const liveTimers = centralSnapshot.counts.liveTimers;
 
   return (
     <div className="space-y-6">

@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Globe, Sun, Moon, Monitor, Eye, EyeOff, MessageSquare, Menu, Lock } from 'lucide-react';
+import { Globe, Sun, Moon, Monitor, Eye, EyeOff, MessageSquare, Menu, Lock, ShieldCheck, User } from 'lucide-react';
 import { useApp } from '../store/useAppStore';
 import { LANGUAGES } from '../i18n';
 
@@ -17,6 +17,8 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenMobileMenu }) => {
     setTheme,
     hideNumbers,
     requestToggleHideNumbers,
+    userRole,
+    requestSwitchRole,
     setAiOpen,
     lockApp,
     alerts,
@@ -154,15 +156,33 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenMobileMenu }) => {
           </button>
         )}
 
-        {/* 4. Global AI Assistant Button */}
+        {/* Role Switcher (Owner / Worker) for strict assistant permissions */}
         <button
           type="button"
-          onClick={() => setAiOpen(true)}
-          className="min-h-[40px] px-3 flex items-center gap-1.5 rounded-lg bg-[#0F4C5C] hover:bg-[#0c3d4a] dark:bg-cyan-600 dark:hover:bg-cyan-500 text-white text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0"
+          onClick={() => requestSwitchRole(userRole === 'owner' ? 'worker' : 'owner')}
+          title={userRole === 'owner' ? 'وضع المالك — اضغط للتحويل لوضع الخدام' : 'وضع الخدام — اضغط للرجوع للمالك'}
+          aria-label="Role switcher"
+          className={`min-h-[40px] px-2.5 flex items-center gap-1.5 rounded-lg border text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+            userRole === 'owner'
+              ? 'border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
+              : 'border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+          }`}
         >
-          <MessageSquare className="w-4 h-4" />
-          <span className="hidden sm:inline">{t.aiAssistant}</span>
+          {userRole === 'owner' ? <ShieldCheck className="w-4 h-4" /> : <User className="w-4 h-4" />}
+          <span className="hidden lg:inline">{userRole === 'owner' ? 'المالك' : 'خدام'}</span>
         </button>
+
+        {/* 4. Global Omni Assistant Button (Owner / Admin only) */}
+        {userRole === 'owner' && (
+          <button
+            type="button"
+            onClick={() => setAiOpen(true)}
+            className="min-h-[40px] px-3 flex items-center gap-1.5 rounded-lg bg-[#0F4C5C] hover:bg-[#0c3d4a] dark:bg-cyan-600 dark:hover:bg-cyan-500 text-white text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0"
+          >
+            <MessageSquare className="w-4 h-4" />
+            <span className="hidden sm:inline">المساعد الشامل</span>
+          </button>
+        )}
 
         {/* Alert jump indicator (real count only) */}
         {dangerAlerts > 0 && (

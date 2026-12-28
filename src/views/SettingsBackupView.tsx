@@ -1,8 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Download, Upload, Shield, Save, X } from 'lucide-react';
 import { useApp } from '../store/useAppStore';
 import { CurrencyCode, LanguageCode, ThemeMode } from '../types';
 import { LANGUAGES, tLabel } from '../i18n';
+import {
+  getVoicePrefsByLang,
+  isArabicVoice,
+  setVoicePrefForLang,
+  VOICE_LANGUAGE_SLOTS,
+} from '../utils/voiceMatcher';
 
 export const SettingsBackupView: React.FC = () => {
   const {
@@ -24,6 +30,26 @@ export const SettingsBackupView: React.FC = () => {
   const [newExpCat, setNewExpCat] = useState('');
   const [newSrvType, setNewSrvType] = useState('');
   const [pinDraft, setPinDraft] = useState(data.settings.pinCode);
+  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [voicePrefs, setVoicePrefs] = useState<Partial<Record<LanguageCode, string>>>(() =>
+    getVoicePrefsByLang()
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const loadVoices = () => {
+      const list = window.speechSynthesis.getVoices() || [];
+      setAvailableVoices(list);
+    };
+    const syncPrefs = () => setVoicePrefs(getVoicePrefsByLang());
+    loadVoices();
+    window.speechSynthesis.addEventListener?.('voiceschanged', loadVoices);
+    window.addEventListener('modir-voice-pref-changed', syncPrefs);
+    return () => {
+      window.speechSynthesis.removeEventListener?.('voiceschanged', loadVoices);
+      window.removeEventListener('modir-voice-pref-changed', syncPrefs);
+    };
+  }, []);
 
   const updateSettings = (patch: Partial<typeof data.settings>) => {
     setData((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }));
@@ -119,6 +145,46 @@ export const SettingsBackupView: React.FC = () => {
               <option value="auto">{t.themeAuto}</option>
             </select>
           </label>
+        </div>
+
+        <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">اختيار الصوت</h3>
+            <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              {availableVoices.length} صوت متوفر فهاد الجهاز
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {VOICE_LANGUAGE_SLOTS.map((slot) => (
+              <label key={slot.code} className="block">
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  {slot.label} <span className="opacity-75" dir="ltr">({slot.hint})</span>
+                </span>
+                <select
+                  value={voicePrefs[slot.code] || ''}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setVoicePrefForLang(slot.code, next, Boolean(next));
+                    setVoicePrefs((prev) => {
+                      const copy = { ...prev };
+                      if (next) copy[slot.code] = next;
+                      else delete copy[slot.code];
+                      return copy;
+                    });
+                    showToast(next ? `تم حفظ ${slot.label}` : `تم تفعيل الاختيار التلقائي (${slot.label})`);
+                  }}
+                  className="mt-1 w-full min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
+                >
+                  <option value="">تلقائي ({slot.hint})</option>
+                  {availableVoices.map((v) => (
+                    <option key={`${slot.code}-${v.voiceURI}-${v.name}`} value={v.voiceURI || v.name}>
+                      {v.name} ({v.lang}){isArabicVoice(v) ? ' — عربي' : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </div>
         </div>
       </section>
 
