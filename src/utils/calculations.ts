@@ -102,27 +102,146 @@ export function getWorkerStats(
   nowMs = Date.now()
 ) {
   const entries = timeEntries.filter((t) => t.personType === 'worker' && t.personId === worker.id);
-  const totalMs = entries.reduce((s, e) => s + getEntryDurationMs(e, nowMs), 0);
-  const totalHours = totalMs / 3600000;
-  const totalDays = totalHours / 8; // standard 8h workday
-  const earned =
-    worker.payMode === 'hour'
-      ? totalHours * worker.hourlyRate
-      : totalDays * worker.dailyRate;
-  const totalAdvances = advances
-    .filter((a) => a.personType === 'worker' && a.personId === worker.id)
-    .reduce((s, a) => s + a.amount, 0);
+  const timerMs = entries.reduce((s, e) => s + getEntryDurationMs(e, nowMs), 0);
+  const timerHours = timerMs / 3600000;
+
+  const manual = worker.attendanceRecords || [];
+  const manualWorkDays = manual
+    .filter((r) => r.type === 'work')
+    .reduce((s, r) => s + (r.days || 0), 0);
+  const manualWorkHours = manual
+    .filter((r) => r.type === 'work')
+    .reduce((s, r) => s + (r.hours ?? (r.days || 0) * 8), 0);
+  const overtimeHours = manual
+    .filter((r) => r.type === 'overtime')
+    .reduce((s, r) => s + (r.hours || 0), 0);
+
+  const totalHours = timerHours + manualWorkHours + overtimeHours;
+  const totalDays = timerHours / 8 + manualWorkDays;
+  const payBasis = worker.payBasis || worker.payMode;
+
+  let earned = 0;
+  if (payBasis === 'hour') {
+    earned = totalHours * worker.hourlyRate;
+  } else if (payBasis === 'month' && worker.monthlyRate) {
+    earned = (totalDays / 26) * worker.monthlyRate + overtimeHours * (worker.hourlyRate || Math.round(worker.monthlyRate / 208));
+  } else {
+    earned = totalDays * worker.dailyRate + overtimeHours * (worker.hourlyRate || Math.round(worker.dailyRate / 8));
+  }
+
+  const workerAdvances = advances.filter((a) => a.personType === 'worker' && a.personId === worker.id);
+  const totalAdvances = workerAdvances.reduce((s, a) => s + a.amount, 0);
   const totalPaid = totalAdvances + (worker.totalPaidManual || 0);
   const remaining = earned - totalPaid;
 
   return {
-    entriesCount: entries.length,
+    entriesCount: entries.length + manual.filter((r) => r.type === 'work').length,
     totalHours: Math.round(totalHours * 100) / 100,
     totalDays: Math.round(totalDays * 100) / 100,
     earned: Math.round(earned),
     totalAdvances,
     totalPaid,
     remaining: Math.round(remaining),
+  };
+}
+
+export function getWorkerDetailedStats(
+  worker: Worker,
+  timeEntries: TimeEntry[],
+  advances: Advance[],
+  nowMs = Date.now()
+) {
+  const base = getWorkerStats(worker, timeEntries, advances, nowMs);
+  const nowDate = new Date(nowMs);
+  const monthPrefix = nowDate.toISOString().slice(0, 7); // YYYY-MM
+
+  // Start of current week (Monday)
+  const weekStart = new Date(nowDate);
+  const dayOfWeek = (weekStart.getDay() + 6) % 7;
+  weekStart.setDate(weekStart.getDate() - dayOfWeek);
+  weekStart.setHours(0, 0, 0, 0);
+  const weekStartMs = weekStart.getTime();
+
+  const entries = timeEntries.filter((t) => t.personType === 'worker' && t.personId === worker.id);
+  const manual = worker.attendanceRecords || [];
+
+  let monthHours = 0;
+  let monthDays = 0;
+  let weekHours = 0;
+  let weekDays = 0;
+
+  for (const e of entries) {
+    const durH = getEntryDurationMs(e, nowMs) / 3600000;
+    const eMs = new Date(e.startTime).getTime();
+    if (e.startTime.startsWith(monthPrefix)) {
+      monthHours += durH;
+      monthDays += durH / 8;
+    }
+    if (!Number.isNaN(eMs) && eMs >= weekStartMs) {
+      weekHours += durH;
+      weekDays += durH / 8;
+    }
+  }
+
+  for (const r of manual) {
+    if (r.type !== 'work') continue;
+    const rDays = r.days || 0;
+    const rHours = r.hours ?? rDays * 8;
+    const rMs = new Date(`${r.date}T12:00:00`).getTime();
+    if (r.date.startsWith(monthPrefix)) {
+      monthDays += rDays;
+      monthHours += rHours;
+    }
+    if (!Number.isNaN(rMs) && rMs >= weekStartMs) {
+      weekDays += rDays;
+      weekHours += rHours;
+    }
+  }
+
+  const absences = manual
+    .filter((r) => r.type === 'absence')
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const absenceDays = absences.reduce((s, r) => s + (r.days || 1), 0);
+  const monthAbsenceDays = absences
+    .filter((r) => r.date.startsWith(monthPrefix))
+    .reduce((s, r) => s + (r.days || 1), 0);
+
+  const overtimeRecords = manual
+    .filter((r) => r.type === 'overtime')
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const overtimeHours = overtimeRecords.reduce((s, r) => s + (r.hours || 0), 0);
+  const monthOvertimeHours = overtimeRecords
+    .filter((r) => r.date.startsWith(monthPrefix))
+    .reduce((s, r) => s + (r.hours || 0), 0);
+
+  const workerAdvances = advances
+    .filter((a) => a.personType === 'worker' && a.personId === worker.id)
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const paidThisMonth = workerAdvances
+    .filter((a) => a.date.startsWith(monthPrefix))
+    .reduce((s, a) => s + a.amount, 0);
+
+  const latestAdvanceDate = workerAdvances[0]?.date || '';
+  const lastPaymentDate =
+    worker.lastPaymentDate && worker.lastPaymentDate > latestAdvanceDate
+      ? worker.lastPaymentDate
+      : latestAdvanceDate || worker.lastPaymentDate || '';
+
+  return {
+    ...base,
+    monthDays: Math.round(monthDays * 100) / 100,
+    monthHours: Math.round(monthHours * 100) / 100,
+    weekDays: Math.round(weekDays * 100) / 100,
+    weekHours: Math.round(weekHours * 100) / 100,
+    absences,
+    absenceDays: Math.round(absenceDays * 100) / 100,
+    monthAbsenceDays: Math.round(monthAbsenceDays * 100) / 100,
+    overtimeRecords,
+    overtimeHours: Math.round(overtimeHours * 100) / 100,
+    monthOvertimeHours: Math.round(monthOvertimeHours * 100) / 100,
+    workerAdvances,
+    paidThisMonth,
+    lastPaymentDate,
   };
 }
 

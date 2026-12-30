@@ -96,17 +96,76 @@ export interface Expense {
   createdAt: string;
 }
 
-export type WorkerTrade = 'painter' | 'assistant' | 'master' | 'other';
+export type WorkerTrade =
+  | 'master'
+  | 'assistant'
+  | 'blacksmith'
+  | 'carpenter'
+  | 'electrician'
+  | 'plumber'
+  | 'painter'
+  | 'driver'
+  | 'guard'
+  | 'employee'
+  | 'other';
 export type PayMode = 'day' | 'hour';
+export type WorkerPayBasis = 'day' | 'hour' | 'month';
+export type WorkerContractType = 'daily' | 'monthly' | 'task' | 'cdi' | 'cdd';
+export type WorkerPaymentMethod = 'cash' | 'bank';
+export type WorkerMaritalStatus = 'single' | 'married';
+export type WorkerRating = 'excellent' | 'good' | 'average' | 'weak';
+
+export interface WorkerDocuments {
+  cinImage?: string;
+  contractImage?: string;
+  medicalCertImage?: string;
+}
+
+export interface WorkerAttendanceRecord {
+  id: string;
+  date: string; // YYYY-MM-DD
+  type: 'work' | 'absence' | 'overtime';
+  days?: number; // for 'work' (default 1) or 'absence' (default 1)
+  hours?: number; // for 'overtime' or hourly 'work'
+  reason?: string; // absence reason or note
+  workshopId?: string;
+  createdAt: string;
+}
 
 export interface Worker {
   id: string;
   name: string;
+  nameAr?: string;
+  photo?: string;
+  cin?: string;
+  birthDate?: string;
+  birthPlace?: string;
   phone: string;
+  whatsapp?: string;
+  address?: string;
+  city?: string;
+  maritalStatus?: WorkerMaritalStatus;
+  childrenCount?: number;
   trade: WorkerTrade;
+  specialty?: string;
+  contractType?: WorkerContractType;
+  startDate?: string;
   payMode: PayMode;
+  payBasis?: WorkerPayBasis;
   dailyRate: number;
   hourlyRate: number;
+  monthlyRate?: number;
+  paymentMethod?: WorkerPaymentMethod;
+  rib?: string;
+  cnss?: string;
+  currentWorkshopId?: string;
+  emergencyName?: string;
+  emergencyPhone?: string;
+  documents?: WorkerDocuments;
+  notes?: string;
+  rating?: WorkerRating;
+  lastPaymentDate?: string;
+  attendanceRecords?: WorkerAttendanceRecord[];
   totalPaidManual: number; // settled payments outside advances
   archived?: boolean;
   createdAt: string;
