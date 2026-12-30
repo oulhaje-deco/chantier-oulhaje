@@ -9,6 +9,7 @@ import {
   setVoicePrefForLang,
   VOICE_LANGUAGE_SLOTS,
 } from '../utils/voiceMatcher';
+import { PWAInstallButton } from '../components/PWAInstallButton';
 
 export const SettingsBackupView: React.FC = () => {
   const {
@@ -184,6 +185,12 @@ export const SettingsBackupView: React.FC = () => {
                 </select>
               </label>
             ))}
+          </div>
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              التطبيق مجاني 100% — كل الميزات والصوت والميكرو والتحميل فابور بلا اشتراك.
+            </span>
+            <PWAInstallButton variant="settings" />
           </div>
         </div>
       </section>

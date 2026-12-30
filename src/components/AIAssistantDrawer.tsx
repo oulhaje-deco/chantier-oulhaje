@@ -27,6 +27,7 @@ import {
   selectVoiceForLocale,
   waitForSpeechVoices,
 } from '../utils/voiceMatcher';
+import { fetchElevenLabsAudio, isElevenLabsReadySync, prefetchFreeTtsStatus } from '../utils/freeTts';
 
 interface SpeechRecognitionResultLike {
   isFinal?: boolean;
@@ -181,6 +182,9 @@ export const AIAssistantDrawer: React.FC = () => {
   const startDelayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const startWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const activeAudioRef = useRef<HTMLAudioElement | null>(null);
+  const activeAudioDisposeRef = useRef<(() => void) | null>(null);
+  const ttsAbortRef = useRef<AbortController | null>(null);
   const capturedTranscriptRef = useRef('');
   const sentFromSessionRef = useRef(false);
   const handsFreeRef = useRef(false);
@@ -202,6 +206,7 @@ export const AIAssistantDrawer: React.FC = () => {
   }, [voiceEnabled]);
 
   useEffect(() => {
+    prefetchFreeTtsStatus();
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
       setDiagTtsStatus('unsupported');
       setDiagTtsDetail('المتصفح ما كيدعمش speechSynthesis');
@@ -253,6 +258,25 @@ export const AIAssistantDrawer: React.FC = () => {
         watchdogRef.current = null;
       }
       activeUtteranceRef.current = null;
+      if (ttsAbortRef.current) {
+        ttsAbortRef.current.abort();
+        ttsAbortRef.current = null;
+      }
+      if (activeAudioRef.current) {
+        try {
+          activeAudioRef.current.pause();
+          activeAudioRef.current.onended = null;
+          activeAudioRef.current.onerror = null;
+          activeAudioRef.current.src = '';
+        } catch {
+          // ignore
+        }
+        activeAudioRef.current = null;
+      }
+      if (activeAudioDisposeRef.current) {
+        activeAudioDisposeRef.current();
+        activeAudioDisposeRef.current = null;
+      }
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         try {
           window.speechSynthesis.cancel();
@@ -540,14 +564,84 @@ export const AIAssistantDrawer: React.FC = () => {
         });
       };
 
-      if (immediate && !wasBusy && cachedHasTarget) {
-        playIndex(0, cachedVoices);
-      } else {
-        startDelayRef.current = setTimeout(() => {
-          startDelayRef.current = null;
-          startAfterLoad();
-        }, 60);
+      const startBrowserSpeech = () => {
+        if (runIdRef.current !== currentRun) return;
+        if (immediate && !wasBusy && cachedHasTarget) {
+          playIndex(0, cachedVoices);
+        } else {
+          startDelayRef.current = setTimeout(() => {
+            startDelayRef.current = null;
+            startAfterLoad();
+          }, 60);
+        }
+      };
+
+      // Fast path: when ElevenLabs is not configured or its free quota is exhausted,
+      // call the 100% free browser speechSynthesis synchronously inside the user gesture.
+      if (!isElevenLabsReadySync()) {
+        startBrowserSpeech();
+        return;
       }
+
+      // Try optional ElevenLabs free tier first; if quota is spent or playback fails,
+      // automatically and seamlessly fall back to 100% free browser speechSynthesis.
+      const abortCtrl = new AbortController();
+      ttsAbortRef.current = abortCtrl;
+      void fetchElevenLabsAudio(ttsSourceText, effectiveLang, abortCtrl.signal).then((audioRes) => {
+        if (runIdRef.current !== currentRun) {
+          audioRes?.dispose();
+          return;
+        }
+        if (ttsAbortRef.current === abortCtrl) {
+          ttsAbortRef.current = null;
+        }
+        if (!audioRes) {
+          startBrowserSpeech();
+          return;
+        }
+
+        const audio = new Audio(audioRes.blobUrl);
+        activeAudioRef.current = audio;
+        activeAudioDisposeRef.current = audioRes.dispose;
+
+        const cleanupAudio = () => {
+          if (activeAudioRef.current === audio) {
+            activeAudioRef.current = null;
+          }
+          if (activeAudioDisposeRef.current === audioRes.dispose) {
+            activeAudioDisposeRef.current = null;
+          }
+          audioRes.dispose();
+        };
+
+        audio.onplay = () => {
+          if (runIdRef.current !== currentRun) {
+            cleanupAudio();
+            return;
+          }
+          setPlayingMsgId(msg.id);
+          setVoicePhase('answering');
+          setSpeechBlockedMsg(null);
+          setDiagTtsStatus('speaking');
+          setDiagVoiceName('ElevenLabs (مجاني)');
+          setDiagTtsDetail('خدام (ElevenLabs مجاني)');
+        };
+
+        audio.onended = () => {
+          cleanupAudio();
+          finishAll();
+        };
+
+        audio.onerror = () => {
+          cleanupAudio();
+          startBrowserSpeech();
+        };
+
+        void audio.play().catch(() => {
+          cleanupAudio();
+          startBrowserSpeech();
+        });
+      });
     },
     [clearResumeListenTimer, stopSpeech]
   );

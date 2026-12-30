@@ -1,5 +1,6 @@
 {
   "name": "مدير الأوراش",
   "description": "تطبيق متكامل لتسيير أوراش الصباغة والديكور، المصاريف، الخدامة، الشركاء، السلعة، الدوفي، الفواتير، والكرونو مع مساعد ذكي.",
-  "requestFramePermissions": ["microphone"]
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

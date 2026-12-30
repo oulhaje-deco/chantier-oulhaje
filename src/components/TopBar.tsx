@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Globe, Sun, Moon, Monitor, Eye, EyeOff, MessageSquare, Menu, Lock, ShieldCheck, User } from 'lucide-react';
 import { useApp } from '../store/useAppStore';
 import { LANGUAGES } from '../i18n';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface TopBarProps {
   onOpenMobileMenu: () => void;
@@ -171,6 +172,9 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenMobileMenu }) => {
           {userRole === 'owner' ? <ShieldCheck className="w-4 h-4" /> : <User className="w-4 h-4" />}
           <span className="hidden lg:inline">{userRole === 'owner' ? 'المالك' : 'خدام'}</span>
         </button>
+
+        {/* Free PWA Install button (auto-hidden when already installed) */}
+        <PWAInstallButton variant="compact" />
 
         {/* 4. Global Omni Assistant Button (Owner / Admin only) */}
         {userRole === 'owner' && (
